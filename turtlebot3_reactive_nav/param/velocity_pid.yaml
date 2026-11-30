@@ -1,0 +1,34 @@
+# Velocity PID (turtlebot3_reactive_nav/velocity_pid_node)
+# u = kff*ref + kp*e + ki*∫e - kd*d(meas)/dt
+# OpenCR already runs a wheel-speed loop, so this outer loop only needs to remove
+# steady-state error (load, slope, battery sag). Start mild and tune live with:
+#   ros2 param set /velocity_pid linear.kp 0.8
+# Plot: ros2 topic echo /velocity_pid/debug  [ref_v, meas_v, cmd_v, err_v, ref_w, meas_w, cmd_w, err_w]
+velocity_pid:
+  ros__parameters:
+    input_topic: cmd_vel_ref
+    output_topic: cmd_vel
+    feedback_topic: odometry/filtered   # launch switches to /odom when ekf:=none
+    stamped: true
+    frame_id: base_footprint
+    rate: 50.0
+    cmd_timeout: 0.5
+    feedback_timeout: 0.3
+    stop_pub_duration: 0.5
+    zero_threshold: 0.001
+    d_filter_alpha: 0.3
+
+    linear:
+      kp: 0.5
+      ki: 1.0
+      kd: 0.0
+      kff: 1.0
+      i_limit: 0.1      # max integral contribution [m/s]
+      out_limit: 0.22   # overwritten by model limits in the launch file
+    angular:
+      kp: 0.5
+      ki: 1.0
+      kd: 0.0
+      kff: 1.0
+      i_limit: 0.5      # [rad/s]
+      out_limit: 1.5

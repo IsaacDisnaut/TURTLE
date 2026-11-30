@@ -187,20 +187,21 @@ void Odometry::publish(const rclcpp::Time & now)
   odom_msg->twist.twist.linear.x = robot_vel_[0];
   odom_msg->twist.twist.angular.z = robot_vel_[2];
 
-  // TODO(Will Son): Find more accurate covariance.
-  // odom_msg->pose.covariance[0] = 0.05;
-  // odom_msg->pose.covariance[7] = 0.05;
-  // odom_msg->pose.covariance[14] = 1.0e-9;
-  // odom_msg->pose.covariance[21] = 1.0e-9;
-  // odom_msg->pose.covariance[28] = 1.0e-9;
-  // odom_msg->pose.covariance[35] = 0.0872665;
+  // Covariance is required by EKF consumers (e.g. robot_localization); zero would mean
+  // "perfect measurement". Values are rough estimates for TurtleBot3 wheel odometry.
+  odom_msg->pose.covariance[0] = 0.05;
+  odom_msg->pose.covariance[7] = 0.05;
+  odom_msg->pose.covariance[14] = 1.0e-9;
+  odom_msg->pose.covariance[21] = 1.0e-9;
+  odom_msg->pose.covariance[28] = 1.0e-9;
+  odom_msg->pose.covariance[35] = 0.0872665;
 
-  // odom_msg->twist.covariance[0] = 0.001;
-  // odom_msg->twist.covariance[7] = 1.0e-9;
-  // odom_msg->twist.covariance[14] = 1.0e-9;
-  // odom_msg->twist.covariance[21] = 1.0e-9;
-  // odom_msg->twist.covariance[28] = 1.0e-9;
-  // odom_msg->twist.covariance[35] = 0.001;
+  odom_msg->twist.covariance[0] = 0.0025;
+  odom_msg->twist.covariance[7] = 1.0e-9;
+  odom_msg->twist.covariance[14] = 1.0e-9;
+  odom_msg->twist.covariance[21] = 1.0e-9;
+  odom_msg->twist.covariance[28] = 1.0e-9;
+  odom_msg->twist.covariance[35] = 0.01;
 
   geometry_msgs::msg::TransformStamped odom_tf;
 

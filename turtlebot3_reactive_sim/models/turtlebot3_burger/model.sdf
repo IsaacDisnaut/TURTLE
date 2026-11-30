@@ -1,0 +1,225 @@
+<?xml version="1.0"?>
+<!--
+  TurtleBot3 Burger for Gazebo Harmonic (gz-sim 8).
+  Geometry / inertia from turtlebot3_description/urdf/turtlebot3_burger.urdf.
+
+  ROS-facing topics (bridged by corridor_sim.launch.py):
+    cmd_vel (gz.msgs.Twist)   <- /cmd_vel   (geometry_msgs/TwistStamped)
+    odom    (gz.msgs.Odometry)-> /odom      twist used by the EKF
+    imu     (gz.msgs.IMU)     -> /imu
+    scan    (gz.msgs.LaserScan)-> /scan     frame base_scan, 360 beams, 0.16-8 m (LDS-02)
+    joint_states              -> /joint_states
+  The DiffDrive TF goes to a private gz topic and is NOT bridged: the EKF owns
+  odom -> base_footprint, exactly like on the real robot.
+  The model origin is base_footprint.
+-->
+<sdf version="1.9">
+  <model name="turtlebot3_burger">
+
+    <link name="base_link">
+      <pose>0 0 0.010 0 0 0</pose>
+      <inertial>
+        <pose>-0.032 0 0.070 0 0 0</pose>
+        <mass>0.82573504</mass>
+        <inertia>
+          <ixx>2.2124416e-03</ixx><ixy>-1.2294101e-05</ixy><ixz>3.4938785e-05</ixz>
+          <iyy>2.1193702e-03</iyy><iyz>-5.0120904e-06</iyz><izz>2.0064271e-03</izz>
+        </inertia>
+      </inertial>
+      <collision name="base_collision">
+        <pose>-0.032 0 0.070 0 0 0</pose>
+        <geometry><box><size>0.140 0.140 0.143</size></box></geometry>
+      </collision>
+      <visual name="base_visual">
+        <pose>-0.032 0 0 0 0 0</pose>
+        <geometry>
+          <mesh>
+            <uri>package://turtlebot3_description/meshes/bases/burger_base.stl</uri>
+            <scale>0.001 0.001 0.001</scale>
+          </mesh>
+        </geometry>
+        <material><ambient>0.4 0.4 0.4 1</ambient><diffuse>0.4 0.4 0.4 1</diffuse></material>
+      </visual>
+
+      <visual name="lidar_visual">
+        <pose>-0.032 0 0.172 0 0 0</pose>
+        <geometry>
+          <mesh>
+            <uri>package://turtlebot3_description/meshes/sensors/lds.stl</uri>
+            <scale>0.001 0.001 0.001</scale>
+          </mesh>
+        </geometry>
+        <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>
+      </visual>
+
+      <sensor name="imu" type="imu">
+        <pose>-0.032 0 0.068 0 0 0</pose>
+        <always_on>true</always_on>
+        <update_rate>100</update_rate>
+        <topic>imu</topic>
+        <gz_frame_id>imu_link</gz_frame_id>
+        <imu>
+          <angular_velocity>
+            <x><noise type="gaussian"><mean>0</mean><stddev>2e-4</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0</mean><stddev>2e-4</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0</mean><stddev>2e-4</stddev></noise></z>
+          </angular_velocity>
+          <linear_acceleration>
+            <x><noise type="gaussian"><mean>0</mean><stddev>1.7e-2</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0</mean><stddev>1.7e-2</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0</mean><stddev>1.7e-2</stddev></noise></z>
+          </linear_acceleration>
+        </imu>
+      </sensor>
+
+      <sensor name="lidar" type="gpu_lidar">
+        <pose>-0.032 0 0.172 0 0 0</pose>
+        <always_on>true</always_on>
+        <update_rate>5</update_rate>
+        <visualize>false</visualize>
+        <topic>scan</topic>
+        <gz_frame_id>base_scan</gz_frame_id>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>360</samples>
+              <resolution>1</resolution>
+              <min_angle>-3.14159</min_angle>
+              <max_angle>3.12414</max_angle>
+            </horizontal>
+          </scan>
+          <range>
+            <min>0.16</min>
+            <max>8.0</max>
+            <resolution>0.015</resolution>
+          </range>
+          <noise><type>gaussian</type><mean>0.0</mean><stddev>0.01</stddev></noise>
+        </lidar>
+      </sensor>
+    </link>
+
+    <link name="wheel_left_link">
+      <pose>0 0.08 0.033 -1.5708 0 0</pose>
+      <inertial>
+        <mass>0.028498940</mass>
+        <inertia>
+          <ixx>1.1175580e-05</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>1.1192413e-05</iyy><iyz>0</iyz><izz>2.0712558e-05</izz>
+        </inertia>
+      </inertial>
+      <collision name="collision">
+        <geometry><cylinder><radius>0.033</radius><length>0.018</length></cylinder></geometry>
+        <surface>
+          <friction><ode><mu>1.0</mu><mu2>1.0</mu2></ode></friction>
+          <contact><ode><kp>500000.0</kp><kd>10.0</kd><min_depth>0.001</min_depth><max_vel>0.1</max_vel></ode></contact>
+        </surface>
+      </collision>
+      <visual name="visual">
+        <pose>0 0 0 1.5708 0 0</pose>
+        <geometry>
+          <mesh>
+            <uri>package://turtlebot3_description/meshes/wheels/left_tire.stl</uri>
+            <scale>0.001 0.001 0.001</scale>
+          </mesh>
+        </geometry>
+        <material><ambient>0.2 0.2 0.2 1</ambient><diffuse>0.2 0.2 0.2 1</diffuse></material>
+      </visual>
+    </link>
+
+    <link name="wheel_right_link">
+      <pose>0 -0.08 0.033 -1.5708 0 0</pose>
+      <inertial>
+        <mass>0.028498940</mass>
+        <inertia>
+          <ixx>1.1175580e-05</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>1.1192413e-05</iyy><iyz>0</iyz><izz>2.0712558e-05</izz>
+        </inertia>
+      </inertial>
+      <collision name="collision">
+        <geometry><cylinder><radius>0.033</radius><length>0.018</length></cylinder></geometry>
+        <surface>
+          <friction><ode><mu>1.0</mu><mu2>1.0</mu2></ode></friction>
+          <contact><ode><kp>500000.0</kp><kd>10.0</kd><min_depth>0.001</min_depth><max_vel>0.1</max_vel></ode></contact>
+        </surface>
+      </collision>
+      <visual name="visual">
+        <pose>0 0 0 1.5708 0 0</pose>
+        <geometry>
+          <mesh>
+            <uri>package://turtlebot3_description/meshes/wheels/right_tire.stl</uri>
+            <scale>0.001 0.001 0.001</scale>
+          </mesh>
+        </geometry>
+        <material><ambient>0.2 0.2 0.2 1</ambient><diffuse>0.2 0.2 0.2 1</diffuse></material>
+      </visual>
+    </link>
+
+    <!-- Passive rear support: low-friction sphere -->
+    <link name="caster_back_link">
+      <pose>-0.081 0 0.005 0 0 0</pose>
+      <inertial>
+        <mass>0.005</mass>
+        <inertia>
+          <ixx>1e-6</ixx><ixy>0</ixy><ixz>0</ixz><iyy>1e-6</iyy><iyz>0</iyz><izz>1e-6</izz>
+        </inertia>
+      </inertial>
+      <collision name="collision">
+        <geometry><sphere><radius>0.005</radius></sphere></geometry>
+        <surface>
+          <friction><ode><mu>0.0</mu><mu2>0.0</mu2></ode></friction>
+        </surface>
+      </collision>
+    </link>
+
+    <joint name="wheel_left_joint" type="revolute">
+      <parent>base_link</parent>
+      <child>wheel_left_link</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit><lower>-1e16</lower><upper>1e16</upper></limit>
+      </axis>
+    </joint>
+
+    <joint name="wheel_right_joint" type="revolute">
+      <parent>base_link</parent>
+      <child>wheel_right_link</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit><lower>-1e16</lower><upper>1e16</upper></limit>
+      </axis>
+    </joint>
+
+    <joint name="caster_back_joint" type="fixed">
+      <parent>base_link</parent>
+      <child>caster_back_link</child>
+    </joint>
+
+    <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+      <left_joint>wheel_left_joint</left_joint>
+      <right_joint>wheel_right_joint</right_joint>
+      <wheel_separation>0.160</wheel_separation>
+      <wheel_radius>0.033</wheel_radius>
+      <topic>cmd_vel</topic>
+      <odom_topic>odom</odom_topic>
+      <tf_topic>model/turtlebot3_burger/tf_unused</tf_topic>
+      <frame_id>odom</frame_id>
+      <child_frame_id>base_footprint</child_frame_id>
+      <odom_publish_frequency>30</odom_publish_frequency>
+      <max_linear_velocity>0.22</max_linear_velocity>
+      <min_linear_velocity>-0.22</min_linear_velocity>
+      <max_angular_velocity>2.84</max_angular_velocity>
+      <min_angular_velocity>-2.84</min_angular_velocity>
+      <max_linear_acceleration>2.5</max_linear_acceleration>
+      <min_linear_acceleration>-2.5</min_linear_acceleration>
+      <max_angular_acceleration>3.2</max_angular_acceleration>
+      <min_angular_acceleration>-3.2</min_angular_acceleration>
+    </plugin>
+
+    <plugin filename="gz-sim-joint-state-publisher-system"
+            name="gz::sim::systems::JointStatePublisher">
+      <topic>joint_states</topic>
+      <joint_name>wheel_left_joint</joint_name>
+      <joint_name>wheel_right_joint</joint_name>
+    </plugin>
+  </model>
+</sdf>

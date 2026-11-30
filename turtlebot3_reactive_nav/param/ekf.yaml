@@ -1,0 +1,28 @@
+# Custom EKF (turtlebot3_reactive_nav/ekf_node), state [x, y, theta, v, w]
+ekf_node:
+  ros__parameters:
+    odom_topic: /odom
+    imu_topic: /imu
+    output_topic: odometry/filtered
+    odom_frame: odom
+    base_frame: base_footprint
+    publish_tf: true
+    frequency: 50.0
+    sensor_timeout: 0.5
+
+    use_imu: true          # fuse gyro z
+    use_imu_yaw: false     # also fuse IMU orientation yaw (relative); enable if the IMU yaw is good
+
+    # Measurement noise (variance = sigma^2). Smaller = trust more.
+    odom_v_variance: 0.0025    # wheel odom linear velocity  (0.05 m/s)^2
+    odom_w_variance: 0.01      # wheel odom yaw rate         (0.1 rad/s)^2  (wheel slip on turns)
+    imu_w_variance: 0.0004     # gyro yaw rate               (0.02 rad/s)^2
+    imu_yaw_variance: 0.0025   # IMU yaw                     (0.05 rad)^2
+
+    # Continuous-time process noise density for [x, y, theta, v, w]; Q = diag(q) * dt.
+    # Large v/w terms let the velocity estimate follow fast changes.
+    process_noise: [0.0001, 0.0001, 0.0001, 0.5, 1.0]
+    initial_covariance: [0.001, 0.001, 0.001, 0.01, 0.01]
+
+    # Reject outliers whose squared Mahalanobis distance is above this (0 = off).
+    mahalanobis_threshold: 0.0

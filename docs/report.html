@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>TurtleBot3 Reactive Navigation — รายงานหลักการและการทำงาน</title>
+<style>
+  :root {
+    --ink: #1f2430;
+    --muted: #5b6270;
+    --line: #d9dde3;
+    --soft: #f4f6f8;
+    --accent: #2a6fdb;
+    --accent-soft: #e8f0fc;
+    --warn: #b45309;
+    --warn-soft: #fdf3e6;
+    --ok: #15803d;
+    --bad: #b91c1c;
+  }
+  @page {
+    size: A4;
+    margin: 18mm 17mm 18mm 17mm;
+    @bottom-center { content: counter(page); font-family: 'Noto Sans Thai', sans-serif; font-size: 9pt; color: #8a909b; }
+  }
+  @page :first { @bottom-center { content: none; } }
+  * { box-sizing: border-box; }
+  html { font-size: 10.5pt; }
+  body {
+    margin: 0; color: var(--ink); background: #fff;
+    font-family: 'Noto Sans Thai', 'Noto Sans', sans-serif;
+    line-height: 1.62;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  h1, h2, h3 { line-height: 1.3; margin: 0; }
+  h2 {
+    font-size: 15pt; margin: 22px 0 8px; padding-bottom: 4px;
+    border-bottom: 2px solid var(--accent); break-after: avoid;
+  }
+  h2 .num { color: var(--accent); margin-right: 6px; }
+  h3 { font-size: 11.5pt; margin: 14px 0 4px; break-after: avoid; }
+  p { margin: 5px 0 7px; }
+  ul, ol { margin: 4px 0 8px; padding-left: 22px; }
+  li { margin: 2px 0; }
+  code, .mono { font-family: 'DejaVu Sans Mono', monospace; font-size: 8.6pt; }
+  code { background: var(--soft); padding: 0 3px; border-radius: 3px; }
+  pre {
+    font-family: 'DejaVu Sans Mono', monospace; font-size: 8.4pt; line-height: 1.45;
+    background: var(--soft); border: 1px solid var(--line); border-radius: 5px;
+    padding: 8px 10px; margin: 6px 0 10px; white-space: pre-wrap; break-inside: avoid;
+  }
+  table { border-collapse: collapse; width: 100%; margin: 6px 0 10px; font-size: 9.2pt; break-inside: avoid; }
+  th, td { border: 1px solid var(--line); padding: 4px 7px; vertical-align: top; text-align: left; }
+  th { background: var(--soft); font-weight: 600; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .eq {
+    font-family: 'DejaVu Serif', 'Noto Serif Thai', serif; font-size: 10.5pt;
+    background: #fbfcfd; border-left: 3px solid var(--accent);
+    padding: 6px 12px; margin: 6px 0 9px; break-inside: avoid; line-height: 1.75;
+  }
+  .eq .lbl { float: right; color: var(--muted); font-family: 'Noto Sans Thai', sans-serif; font-size: 9pt; }
+  .eq i, .m i { font-style: italic; }
+  .m { font-family: 'DejaVu Serif', 'Noto Serif Thai', serif; }
+  .bold { font-weight: 700; }
+  table.mat { width: auto; }
+  .mat { display: inline-table; vertical-align: middle; border-left: 1.5px solid var(--ink); border-right: 1.5px solid var(--ink);
+         border-radius: 3px; margin: 0 4px; padding: 0 2px; }
+  .mat td { border: none; padding: 0 6px; text-align: center; font-size: 9.5pt; }
+  .box { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 8px 0 10px; break-inside: avoid; }
+  .box.info { background: var(--accent-soft); border-color: #c6d8f6; }
+  .box.warn { background: var(--warn-soft); border-color: #f1d3a8; }
+  .box h4 { margin: 0 0 3px; font-size: 10pt; }
+  figure { margin: 8px 0 12px; break-inside: avoid; text-align: center; }
+  figure img, figure svg { max-width: 100%; }
+  figcaption { font-size: 9pt; color: var(--muted); margin-top: 3px; text-align: left; }
+  figcaption b { color: var(--ink); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bad { color: var(--bad); font-weight: 600; }
+  .muted { color: var(--muted); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pb { break-before: page; }
+
+  /* cover */
+  .cover { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; }
+  .cover .top { margin-top: 38mm; }
+  .cover .kicker { color: var(--accent); font-weight: 600; letter-spacing: .5px; font-size: 10.5pt; }
+  .cover h1 { font-size: 25pt; margin: 8px 0 10px; }
+  .cover .sub { font-size: 13pt; color: var(--muted); max-width: 150mm; }
+  .cover .chips { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { border: 1px solid #c6d8f6; background: var(--accent-soft); color: #1d4f9e; border-radius: 14px; padding: 2px 10px; font-size: 9.5pt; }
+  .cover .meta { border-top: 1px solid var(--line); padding-top: 10px; color: var(--muted); font-size: 9.5pt; }
+  .toc { columns: 2; column-gap: 24px; font-size: 10pt; }
+  .toc div { break-inside: avoid; padding: 1px 0; }
+  .toc .t { color: var(--accent); font-weight: 600; margin-right: 6px; }
+</style>
+</head>
+<body>
+
+<!-- ============================== COVER ============================== -->
+<section class="cover">
+  <div class="top">
+    <div class="kicker">TurtleBot3 · ROS 2 Jazzy · Nav2 · Gazebo Harmonic</div>
+    <h1>Reactive Obstacle Avoidance<br>สำหรับ TurtleBot3</h1>
+    <div class="sub">รายงานอธิบายงานที่ทำ หลักการคำนวณ และการทำงานของระบบนำทางแบบหลบสิ่งกีดขวาง
+      ที่เลือก local controller ได้ (DWB / MPPI) พร้อม EKF localization, PID ความเร็ว
+      และ simulation ทางเดินที่ spawn สิ่งกีดขวางเคลื่อนที่ได้</div>
+    <div class="chips">
+      <span class="chip">DWB / MPPI</span><span class="chip">Extended Kalman Filter</span>
+      <span class="chip">Velocity PID</span><span class="chip">Collision Monitor</span>
+      <span class="chip">Gazebo corridor 2×10 m</span><span class="chip">Moving obstacles</span>
+    </div>
+  </div>
+  <div>
+    <div class="toc">
+      <div><span class="t">1</span>ภาพรวมงาน</div>
+      <div><span class="t">2</span>สถาปัตยกรรมระบบ</div>
+      <div><span class="t">3</span>Nav2, costmap และการหลบแบบ reactive</div>
+      <div><span class="t">4</span>DWB controller</div>
+      <div><span class="t">5</span>MPPI controller</div>
+      <div><span class="t">6</span>Collision monitor</div>
+      <div><span class="t">7</span>EKF localization</div>
+      <div><span class="t">8</span>PID ความเร็ว</div>
+      <div><span class="t">9</span>การรวม parameter ใน launch</div>
+      <div><span class="t">10</span>Simulation ใน Gazebo</div>
+      <div><span class="t">11</span>การทดสอบและผลลัพธ์</div>
+      <div><span class="t">12</span>ปัญหาที่พบและวิธีแก้</div>
+      <div><span class="t">13</span>ข้อจำกัดและงานต่อไป</div>
+      <div><span class="t">14</span>วิธีใช้งาน</div>
+    </div>
+    <div class="meta">workspace: <span class="mono">~/TURTLE</span> &nbsp;·&nbsp;
+      packages: <span class="mono">turtlebot3_reactive_nav</span>, <span class="mono">turtlebot3_reactive_sim</span>
+      &nbsp;·&nbsp; 30 พฤศจิกายน 2026</div>
+  </div>
+</section>
+
+<!-- ============================== 1 ============================== -->
+<h2 class="pb"><span class="num">1</span>ภาพรวมงาน</h2>
+<p>เป้าหมายคือให้ TurtleBot3 นำทางไปยังเป้าหมายบนแผนที่ แล้ว<b>หลบสิ่งกีดขวางที่โผล่ขึ้นมาระหว่างทางได้ทันที</b>
+(reactive avoidance) โดยใช้ Nav2 เป็นแกนเหมือน <span class="mono">turtlebot3_navigation2</span>
+แล้วเพิ่มส่วนที่ต้องการลงไป งานแบ่งเป็น 2 package:</p>
+
+<table>
+  <tr><th style="width:30%">Package</th><th>สิ่งที่มี</th></tr>
+  <tr><td class="mono">turtlebot3_reactive_nav</td>
+      <td>launch ของ Nav2 ที่<b>เลือก controller ได้</b> (<code>controller:=dwb|mppi</code>),
+          <b>EKF</b> ที่เขียนเอง (fuse wheel odometry + IMU gyro) หรือใช้ <code>robot_localization</code>,
+          <b>PID ความเร็ว</b>แบบ closed-loop ก่อนส่งคำสั่งไปที่หุ่น และ launch ฝั่งหุ่นที่ปิด TF ของ driver</td></tr>
+  <tr><td class="mono">turtlebot3_reactive_sim</td>
+      <td>Gazebo Harmonic: โลกเป็น<b>ทางเดิน 2×10 m</b>, model ของ burger (diff-drive, LiDAR, IMU),
+          map ของ Nav2 ที่ตรงกับโลก และตัว <b>spawn สิ่งกีดขวางที่วิ่งเส้นตรง 1 m แล้ว despawn</b></td></tr>
+  <tr><td class="mono">turtlebot3_node</td>
+      <td>แก้ driver ให้ส่ง covariance ใน <code>/odom</code> (เดิมเป็นศูนย์ ซึ่ง EKF ใช้ไม่ได้)</td></tr>
+</table>
+
+<div class="box info">
+  <h4>สรุปผล</h4>
+  ทั้ง MPPI และ DWB พาหุ่นวิ่งตลอดทางเดิน 9 m ถึงเป้าหมายได้ทุกรอบทดสอบใน Gazebo
+  สิ่งกีดขวางที่<b>วิ่งตัดหน้า</b>หลบได้โดยมีระยะห่างผิวถึงผิว 0.26–0.43 m
+  ส่วนสิ่งกีดขวางที่<b>วิ่งสวนเข้าหาหุ่นตรงๆ</b>ยังหลบไม่พ้น แตะตัวหุ่นประมาณ 8 mm ทั้งสอง controller
+  เพราะ Nav2 มองสิ่งกีดขวางเป็นของนิ่ง (รายละเอียดในหัวข้อ 11 และ 13)
+</div>
+
+<!-- ============================== 2 ============================== -->
+<h2><span class="num">2</span>สถาปัตยกรรมระบบ</h2>
+<p>ข้อมูลไหลจากเซนเซอร์ผ่าน localization ไปที่ Nav2 แล้วคำสั่งความเร็วไหลกลับลงมาผ่าน 3 ชั้นก่อนถึงมอเตอร์
+(velocity smoother → collision monitor → PID)</p>
+
+<figure>
+<svg viewBox="0 0 720 360" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Noto Sans Thai, sans-serif" font-size="11">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/></marker>
+    <marker id="arb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2a6fdb"/></marker>
+  </defs>
+  <style>
+    .b{fill:#fff;stroke:#9ca3af;stroke-width:1.2}
+    .s{fill:#f4f6f8;stroke:#9ca3af;stroke-width:1.2}
+    .n{fill:#e8f0fc;stroke:#2a6fdb;stroke-width:1.4}
+    .h{font-weight:700;font-size:11.5px}
+    .t{fill:#5b6270;font-size:9.5px}
+    .l{stroke:#4b5563;stroke-width:1.2;fill:none;marker-end:url(#ar)}
+    .lb{stroke:#2a6fdb;stroke-width:1.8;fill:none;marker-end:url(#arb)}
+    .tag{fill:#2a6fdb;font-size:9.5px;font-family:DejaVu Sans Mono,monospace}
+  </style>
+  <!-- sensors -->
+  <rect class="s" x="10" y="20" width="120" height="120" rx="6"/>
+  <text class="h" x="70" y="40" text-anchor="middle">เซนเซอร์ / หุ่น</text>
+  <text x="22" y="64">LiDAR</text><text class="tag" x="68" y="64">/scan</text>
+  <text x="22" y="88">ล้อ</text><text class="tag" x="68" y="88">/odom</text>
+  <text x="22" y="112">IMU</text><text class="tag" x="68" y="112">/imu</text>
+  <!-- EKF -->
+  <rect class="n" x="190" y="60" width="130" height="62" rx="6"/>
+  <text class="h" x="255" y="82" text-anchor="middle">EKF</text>
+  <text class="t" x="255" y="98" text-anchor="middle">state [x, y, θ, v, ω]</text>
+  <text class="t" x="255" y="112" text-anchor="middle">TF odom→base_footprint</text>
+  <path class="l" d="M130,88 H188"/><path class="l" d="M130,112 H160 V105 H188"/>
+  <!-- AMCL -->
+  <rect class="b" x="190" y="150" width="130" height="50" rx="6"/>
+  <text class="h" x="255" y="171" text-anchor="middle">AMCL</text>
+  <text class="t" x="255" y="187" text-anchor="middle">TF map→odom</text>
+  <path class="l" d="M130,64 H150 V175 H188"/>
+  <path class="l" d="M255,122 V148"/>
+  <!-- Nav2 block -->
+  <rect x="370" y="10" width="340" height="222" rx="8" fill="none" stroke="#c6d8f6" stroke-dasharray="4 3"/>
+  <text x="380" y="27" fill="#2a6fdb" font-weight="700">Nav2</text>
+  <rect class="b" x="385" y="38" width="140" height="40" rx="6"/>
+  <text class="h" x="455" y="55" text-anchor="middle">bt_navigator</text>
+  <text class="t" x="455" y="70" text-anchor="middle">รับ goal, behavior tree</text>
+  <rect class="b" x="555" y="38" width="140" height="40" rx="6"/>
+  <text class="h" x="625" y="55" text-anchor="middle">planner (NavFn)</text>
+  <text class="t" x="625" y="70" text-anchor="middle">global costmap → path</text>
+  <path class="l" d="M525,58 H553"/>
+  <rect class="n" x="470" y="100" width="170" height="48" rx="6"/>
+  <text class="h" x="555" y="120" text-anchor="middle">controller: DWB | MPPI</text>
+  <text class="t" x="555" y="136" text-anchor="middle">local costmap 3×3 m, 20 Hz</text>
+  <path class="l" d="M625,78 V98"/>
+  <rect class="b" x="385" y="172" width="140" height="44" rx="6"/>
+  <text class="h" x="455" y="190" text-anchor="middle">velocity_smoother</text>
+  <text class="t" x="455" y="206" text-anchor="middle">จำกัดความเร็ว/ความเร่ง</text>
+  <rect class="b" x="555" y="172" width="140" height="44" rx="6"/>
+  <text class="h" x="625" y="190" text-anchor="middle">collision_monitor</text>
+  <text class="t" x="625" y="206" text-anchor="middle">stop / slowdown / approach</text>
+  <path class="lb" d="M555,148 V160 H455 V170"/><text class="tag" x="562" y="160">cmd_vel_nav</text>
+  <path class="lb" d="M525,194 H553"/>
+  <path class="l" d="M320,175 H345 V58 H383"/>
+  <path class="l" d="M320,92 H350 V124 H468"/>
+  <!-- scan to costmaps -->
+  <path class="l" d="M70,140 V250 H700 V218" stroke-dasharray="3 3"/>
+  <text class="t" x="420" y="246">/scan → costmaps และ collision_monitor โดยตรง</text>
+  <!-- PID -->
+  <rect class="n" x="555" y="275" width="140" height="58" rx="6"/>
+  <text class="h" x="625" y="297" text-anchor="middle">velocity PID</text>
+  <text class="t" x="625" y="313" text-anchor="middle">feedback จาก EKF</text>
+  <text class="t" x="625" y="326" text-anchor="middle">50 Hz</text>
+  <path class="lb" d="M625,216 V273"/><text class="tag" x="632" y="262">cmd_vel_ref</text>
+  <path class="l" d="M255,122 V140 H170 V300 H553" stroke-dasharray="3 3"/>
+  <text class="t" x="300" y="296">/odometry/filtered (feedback)</text>
+  <!-- robot -->
+  <rect class="s" x="10" y="275" width="120" height="58" rx="6"/>
+  <text class="h" x="70" y="298" text-anchor="middle">turtlebot3_node</text>
+  <text class="t" x="70" y="314" text-anchor="middle">หรือ Gazebo DiffDrive</text>
+  <path class="lb" d="M555,320 H132"/><text class="tag" x="300" y="336">/cmd_vel (TwistStamped)</text>
+</svg>
+<figcaption><b>รูปที่ 1</b> การไหลของข้อมูล เส้นสีน้ำเงินคือคำสั่งความเร็ว เส้นประคือข้อมูลที่ข้ามไปใช้ในส่วนอื่น
+ถ้าปิด PID (<code>use_pid:=false</code>) collision_monitor จะส่งตรงไปที่ <code>/cmd_vel</code></figcaption>
+</figure>
+
+<h3>TF tree และหน้าที่ของแต่ละ frame</h3>
+<table>
+  <tr><th>Transform</th><th>ใครส่ง</th><th>ความหมาย</th></tr>
+  <tr><td class="mono">map → odom</td><td>AMCL</td><td>แก้การ drift ของ odometry ด้วยการเทียบ LiDAR กับแผนที่ (กระโดดได้)</td></tr>
+  <tr><td class="mono">odom → base_footprint</td><td>EKF</td><td>ตำแหน่งที่ต่อเนื่อง ลื่น ไม่กระโดด ใช้ใน local costmap และ controller</td></tr>
+  <tr><td class="mono">base_footprint → base_link → base_scan, imu_link</td><td>robot_state_publisher</td><td>ตำแหน่งเซนเซอร์บนตัวหุ่น จาก URDF</td></tr>
+</table>
+<p><b>สำคัญ:</b> ต้องมีผู้ส่ง <code>odom→base_footprint</code> เพียงรายเดียว จึงต้องปิด TF ของ driver บนหุ่นจริง
+(<code>robot.launch.py</code> ตั้ง <code>odometry.publish_tf: false</code>) และใน Gazebo ไม่ได้ bridge TF ของ DiffDrive ออกมา</p>
+
+<!-- ============================== 3 ============================== -->
+<h2><span class="num">3</span>Nav2, costmap และการหลบแบบ reactive</h2>
+<p>Nav2 แบ่งงานเป็นสองระดับ: <b>planner</b> หาเส้นทางทั้งเส้นบน global costmap (NavFn ใช้ Dijkstra บน grid)
+ส่วน <b>controller</b> ทำงาน 20 ครั้งต่อวินาทีเพื่อเลือกคำสั่ง (v, ω) ที่ตามเส้นทางและไม่ชนสิ่งกีดขวางใน local costmap</p>
+
+<h3>Costmap และ inflation</h3>
+<p>Local costmap เป็น grid 3×3 m ความละเอียด 0.05 m ที่เลื่อนตามหุ่น (rolling window) อัปเดต 10 Hz จาก <code>/scan</code>
+ผ่าน obstacle layer: ช่องที่ลำแสงชนถูก mark เป็นสิ่งกีดขวาง ช่องที่ลำแสงผ่านถูก clear (raytrace)
+จากนั้น inflation layer กระจาย "ต้นทุน" ออกไปรอบสิ่งกีดขวางเพื่อให้ controller อยากอยู่ห่าง:</p>
+<div class="eq">
+  cost(<i>d</i>) = 252 · exp(−<i>k</i> · (<i>d</i> − <i>r</i><sub>ins</sub>)) &nbsp;&nbsp; เมื่อ <i>r</i><sub>ins</sub> &lt; <i>d</i> ≤ <i>r</i><sub>inf</sub>
+  <span class="lbl">(3.1)</span><br>
+  <span class="muted" style="font-family:'Noto Sans Thai'">ค่าที่ใช้: <i>k</i> = 4.0 (cost_scaling_factor), <i>r</i><sub>ins</sub> = 0.105 m (รัศมี burger),
+  <i>r</i><sub>inf</sub> = 0.45 m · ภายใน <i>r</i><sub>ins</sub> = 253 (ชนแน่นอน), ช่องสิ่งกีดขวาง = 254</span>
+</div>
+<figure>
+  <img src="figures/inflation.svg" style="width:62%">
+  <figcaption><b>รูปที่ 2</b> ต้นทุนของ cell ตามระยะห่างจากสิ่งกีดขวาง ตามสมการ (3.1)</figcaption>
+</figure>
+
+<h3>การหลบแบบ reactive 3 ชั้น</h3>
+<table>
+  <tr><th style="width:22%">ชั้น</th><th>ทำงานอย่างไร</th><th style="width:20%">ความเร็วตอบสนอง</th></tr>
+  <tr><td>1. Local costmap</td><td>สิ่งกีดขวางใหม่ที่ LiDAR เห็นถูกใส่ลง grid ทันที planner ก็ replan รอบ ๆ ได้ (global costmap มี obstacle layer ด้วย)</td><td>10 Hz</td></tr>
+  <tr><td>2. Controller</td><td>DWB หรือ MPPI ประเมิน trajectory ล่วงหน้า 1.5–2.8 s แล้วเลือกเส้นที่ไม่ชนและต้นทุนต่ำสุด</td><td>20 Hz</td></tr>
+  <tr><td>3. Collision monitor</td><td>อ่าน <code>/scan</code> ตรง ๆ ไม่ผ่าน costmap ถ้ามีจุดในโซนอันตรายจะหยุดหรือลดความเร็วทันที</td><td>ทุก scan</td></tr>
+</table>
+
+<!-- ============================== 4 ============================== -->
+<h2><span class="num">4</span>DWB controller (Dynamic Window)</h2>
+<p>DWB สุ่มตัวอย่างคู่ความเร็ว (<i class="m">v</i>, <i class="m">ω</i>) ที่หุ่น "ไปถึงได้จริง" ในรอบถัดไป
+จำลองการเคลื่อนที่ของแต่ละคู่ แล้วให้คะแนนด้วย critic หลายตัว</p>
+
+<h3>ขั้นที่ 1: Dynamic window</h3>
+<p>จากความเร็วปัจจุบัน (<i class="m">v</i><sub>c</sub>, <i class="m">ω</i><sub>c</sub>) และความเร่งสูงสุด หุ่นเปลี่ยนความเร็วได้แค่ในช่วงแคบ ๆ ภายในเวลา Δ<i class="m">t</i> = 1/20 s:</p>
+<div class="eq">
+  <i>V</i><sub>d</sub> = { (<i>v</i>, <i>ω</i>) &nbsp;|&nbsp; <i>v</i> ∈ [<i>v</i><sub>c</sub> − <i>a</i><sub>v</sub>Δ<i>t</i>, &nbsp;<i>v</i><sub>c</sub> + <i>a</i><sub>v</sub>Δ<i>t</i>], &nbsp;
+  <i>ω</i> ∈ [<i>ω</i><sub>c</sub> − <i>a</i><sub>ω</sub>Δ<i>t</i>, &nbsp;<i>ω</i><sub>c</sub> + <i>a</i><sub>ω</sub>Δ<i>t</i>] } &nbsp;∩&nbsp; <i>V</i><sub>limits</sub>
+  <span class="lbl">(4.1)</span>
+</div>
+<p>ใช้ <i class="m">a</i><sub>v</sub> = 2.5 m/s², <i class="m">a</i><sub>ω</sub> = 3.2 rad/s², ความเร็วสูงสุด 0.22 m/s และ 1.5 rad/s (burger)
+และสุ่ม 20 ค่าของ <i class="m">v</i> × 40 ค่าของ <i class="m">ω</i> = 800 trajectory ต่อรอบ</p>
+
+<h3>ขั้นที่ 2: Rollout</h3>
+<p>แต่ละคู่ถือว่าคงที่ตลอด <code>sim_time</code> = 1.5 s ได้เส้นทางเป็นส่วนโค้งวงกลม (unicycle model):</p>
+<div class="eq">
+  <i>x</i><sub>k+1</sub> = <i>x</i><sub>k</sub> + <i>v</i> cos<i>θ</i><sub>k</sub> Δ<i>t</i>, &nbsp;&nbsp;
+  <i>y</i><sub>k+1</sub> = <i>y</i><sub>k</sub> + <i>v</i> sin<i>θ</i><sub>k</sub> Δ<i>t</i>, &nbsp;&nbsp;
+  <i>θ</i><sub>k+1</sub> = <i>θ</i><sub>k</sub> + <i>ω</i> Δ<i>t</i>
+  <span class="lbl">(4.2)</span>
+</div>
+
+<h3>ขั้นที่ 3: ให้คะแนนและเลือก</h3>
+<div class="eq">
+  <i>J</i>(<i>τ</i>) = Σ<sub><i>i</i></sub> &nbsp;<i>s</i><sub><i>i</i></sub> · critic<sub><i>i</i></sub>(<i>τ</i>), &nbsp;&nbsp;&nbsp;
+  (<i>v</i>*, <i>ω</i>*) = argmin<sub><i>τ</i> ∈ valid</sub> &nbsp;<i>J</i>(<i>τ</i>)
+  <span class="lbl">(4.3)</span>
+</div>
+<table>
+  <tr><th>Critic</th><th class="n">scale <i>s</i></th><th>วัดอะไร</th></tr>
+  <tr><td>BaseObstacle</td><td class="n">0.05</td><td>ต้นทุน costmap สูงสุดตามเส้น ถ้าผ่าน cell ที่ชน (≥ 253) trajectory นั้น<b>ถูกตัดทิ้ง</b> — ตัวหลักของการหลบ</td></tr>
+  <tr><td>ObstacleFootprint</td><td class="n">0.05</td><td>เหมือน BaseObstacle แต่ตรวจทั้งรูปทรงหุ่น ไม่ใช่แค่จุดกลาง</td></tr>
+  <tr><td>PathDist / PathAlign</td><td class="n">32 / 32</td><td>ปลาย trajectory อยู่ใกล้และขนานกับเส้นทาง global แค่ไหน</td></tr>
+  <tr><td>GoalDist / GoalAlign</td><td class="n">24 / 24</td><td>เข้าใกล้เป้าหมายแค่ไหน</td></tr>
+  <tr><td>RotateToGoal</td><td class="n">32</td><td>เมื่อถึงตำแหน่งแล้ว ให้หมุนเข้าหาทิศเป้าหมาย</td></tr>
+  <tr><td>Oscillation</td><td class="n">—</td><td>ลงโทษการกลับทิศไปมา</td></tr>
+</table>
+
+<!-- ============================== 5 ============================== -->
+<h2><span class="num">5</span>MPPI controller (Model Predictive Path Integral)</h2>
+<p>MPPI ต่างจาก DWB ตรงที่ไม่บังคับให้ความเร็วคงที่ตลอดเส้น แต่สุ่ม<b>ลำดับคำสั่ง</b>ที่เปลี่ยนไปทุกช่วงเวลา
+แล้วหาค่าเฉลี่ยถ่วงน้ำหนักตามคุณภาพ ทำให้ได้เส้นโค้งที่ซับซ้อนกว่า เช่น หลบแล้วกลับเข้าเส้น</p>
+
+<p>ให้ลำดับคำสั่งปัจจุบัน <b class="m">U</b> = (<b class="m">u</b><sub>0</sub>, …, <b class="m">u</b><sub><i>T</i>−1</sub>), <b class="m">u</b><sub><i>t</i></sub> = (<i class="m">v</i><sub>x</sub>, <i class="m">ω</i><sub>z</sub>), <i class="m">T</i> = 56 ช่วง × 0.05 s = มองล่วงหน้า 2.8 s ในแต่ละรอบ:</p>
+<ol>
+  <li><b>สุ่ม</b> <i class="m">K</i> = 1000 ลำดับ: &nbsp;<span class="m"><b>u</b><sub><i>k,t</i></sub> = <b>u</b><sub><i>t</i></sub> + <b>ε</b><sub><i>k,t</i></sub>, &nbsp; <b>ε</b> ~ 𝒩(0, Σ), &nbsp; Σ = diag(0.2², 0.4²)</span></li>
+  <li><b>Rollout</b> แต่ละลำดับด้วย motion model แบบ DiffDrive (สมการ 4.2 แต่ <i class="m">v</i>, <i class="m">ω</i> เปลี่ยนทุกช่วง) และตัดให้อยู่ในขอบเขตความเร็ว/ความเร่ง</li>
+  <li><b>ให้ต้นทุน</b> <i class="m">S</i><sub><i>k</i></sub> = รวมจาก critic ทุกตัวตลอดเส้น + ต้นทุนการใช้คำสั่ง (<i class="m">γ</i> = 0.015)</li>
+  <li><b>ถ่วงน้ำหนัก</b>แบบ softmax แล้วปรับลำดับคำสั่ง:</li>
+</ol>
+<div class="eq">
+  <i>w</i><sub><i>k</i></sub> = (1/<i>η</i>) · exp( −(<i>S</i><sub><i>k</i></sub> − <i>ρ</i>) / <i>λ</i> ), &nbsp;&nbsp;
+  <i>ρ</i> = min<sub><i>k</i></sub> <i>S</i><sub><i>k</i></sub>, &nbsp;&nbsp; <i>η</i> = Σ<sub><i>k</i></sub> exp( −(<i>S</i><sub><i>k</i></sub> − <i>ρ</i>) / <i>λ</i> )
+  <span class="lbl">(5.1)</span><br>
+  <b>u</b><sub><i>t</i></sub> ← <b>u</b><sub><i>t</i></sub> + Σ<sub><i>k</i></sub> <i>w</i><sub><i>k</i></sub> <b>ε</b><sub><i>k,t</i></sub>
+  <span class="lbl">(5.2)</span>
+</div>
+<p><i class="m">λ</i> = 0.3 (temperature): ยิ่งเล็ก ยิ่งเลือกเฉพาะเส้นที่ดีที่สุด ยิ่งใหญ่ ยิ่งเฉลี่ยกว้าง
+ส่ง <b class="m">u</b><sub>0</sub> ไปที่หุ่น แล้วเลื่อนลำดับไปหนึ่งช่วงเป็นจุดเริ่มของรอบถัดไป (warm start)</p>
+<table>
+  <tr><th>Critic</th><th class="n">weight</th><th>หน้าที่</th></tr>
+  <tr><td>CostCritic</td><td class="n">3.81</td><td>ต้นทุน costmap ตามเส้น ถ้าชน (≥ 253) บวก 10<sup>6</sup> — ตัวหลักของการหลบ</td></tr>
+  <tr><td>PathAlign / PathFollow / PathAngle</td><td class="n">14 / 5 / 2</td><td>ตามเส้นทาง global</td></tr>
+  <tr><td>GoalCritic / GoalAngleCritic</td><td class="n">5 / 3</td><td>เข้าเป้าหมายและหันถูกทิศเมื่อใกล้</td></tr>
+  <tr><td>PreferForward</td><td class="n">5</td><td>ไม่ชอบถอยหลัง (อนุญาตถอยได้ถึง −0.1 m/s)</td></tr>
+  <tr><td>Constraint</td><td class="n">4</td><td>ลงโทษคำสั่งที่เกินขอบเขต</td></tr>
+</table>
+<figure>
+  <img src="figures/rollouts.svg">
+  <figcaption><b>รูปที่ 3</b> ภาพประกอบหลักการ (ไม่ใช่ผลจากหุ่น): ซ้าย DWB สุ่มคู่ (v, ω) ได้เส้นโค้งคงที่ เส้นแดงชนสิ่งกีดขวางจึงถูกตัด
+  เส้นส้มคือเส้นที่ถูกเลือก · ขวา MPPI สุ่มลำดับคำสั่งที่มี noise ความเข้มของเส้นคือน้ำหนัก <i>w</i><sub><i>k</i></sub> เส้นเข้มคือค่าเฉลี่ยถ่วงน้ำหนัก (สมการ 5.2)</figcaption>
+</figure>
+
+<table>
+  <tr><th></th><th>DWB</th><th>MPPI</th></tr>
+  <tr><td>รูปแบบเส้นที่ประเมิน</td><td>ส่วนโค้ง (v, ω คงที่)</td><td>ลำดับคำสั่งที่เปลี่ยนได้ทุก 0.05 s</td></tr>
+  <tr><td>มองล่วงหน้า</td><td>1.5 s</td><td>2.8 s</td></tr>
+  <tr><td>จำนวน trajectory/รอบ</td><td>800</td><td>1000</td></tr>
+  <tr><td>ผลลัพธ์</td><td>เลือกเส้นที่ดีที่สุดเส้นเดียว</td><td>ค่าเฉลี่ยถ่วงน้ำหนัก (นุ่มนวลกว่า)</td></tr>
+  <tr><td>CPU</td><td>น้อยกว่า</td><td>มากกว่า</td></tr>
+</table>
+
+<!-- ============================== 6 ============================== -->
+<h2><span class="num">6</span>Collision monitor</h2>
+<p>เป็นชั้นป้องกันสุดท้ายที่ไม่พึ่ง costmap หรือ controller: รับคำสั่งจาก velocity_smoother
+ตรวจจุด LiDAR ในโซนรอบหุ่น แล้วแก้คำสั่งก่อนส่งต่อ ขนาดโซนคำนวณจากรัศมีหุ่น <i class="m">r</i> ของแต่ละรุ่น</p>
+<table>
+  <tr><th>โซน</th><th>รูปทรง</th><th>การกระทำ</th></tr>
+  <tr><td>PolygonStop</td><td>วงกลม รัศมี <i class="m">r</i> + 0.05 = 0.155 m</td><td>มีจุด ≥ 4 จุดในโซน → <b>หยุดทันที</b></td></tr>
+  <tr><td>PolygonSlow</td><td>วงกลม รัศมี <i class="m">r</i> + 0.20 = 0.305 m</td><td>ลดความเร็วเหลือ 40%</td></tr>
+  <tr><td>FootprintApproach</td><td>footprint ของหุ่น</td><td>จำลองการเคลื่อนที่ล่วงหน้า ถ้าจะชนภายใน 1.2 s ลดความเร็วให้หยุดได้ทันก่อนชน</td></tr>
+</table>
+
+<!-- ============================== 7 ============================== -->
+<h2><span class="num">7</span>EKF localization</h2>
+<p>EKF (<code>ekf_core.py</code>, <code>ekf_node.py</code>) รวม<b>ความเร็วจากล้อ</b>และ<b>อัตราหมุนจาก gyro</b>
+เพื่อให้ได้ตำแหน่งในกรอบ odom ที่แม่นและลื่นกว่าใช้ล้ออย่างเดียว โดยเฉพาะตอนเลี้ยวที่ล้อมักลื่น
+ใช้แบบจำลองความเร็ว (velocity-based) คือ fuse ความเร็ว แล้วให้ตัวกรอง integrate ตำแหน่งเอง</p>
+
+<h3>State และ motion model</h3>
+<div class="eq">
+  <b>s</b> = [ <i>x</i>, <i>y</i>, <i>θ</i>, <i>v</i>, <i>ω</i> ]<sup>T</sup> &nbsp;&nbsp;
+  <span style="font-family:'Noto Sans Thai'" class="muted">(ตำแหน่งในกรอบ odom, ทิศ, ความเร็วเชิงเส้น, อัตราหมุน)</span>
+  <span class="lbl">(7.1)</span>
+</div>
+<p>Predict ด้วย unicycle model แบบ midpoint (ใช้มุมกลางช่วงเพื่อลดความคลาดเคลื่อนตอนเลี้ยว) และให้ <i class="m">v</i>, <i class="m">ω</i> เป็น random walk:</p>
+<div class="eq">
+  <i>θ</i><sub>m</sub> = <i>θ</i> + ½ <i>ω</i> Δ<i>t</i><br>
+  <i>x</i>′ = <i>x</i> + <i>v</i> cos<i>θ</i><sub>m</sub> Δ<i>t</i>, &nbsp;&nbsp;
+  <i>y</i>′ = <i>y</i> + <i>v</i> sin<i>θ</i><sub>m</sub> Δ<i>t</i>, &nbsp;&nbsp;
+  <i>θ</i>′ = wrap(<i>θ</i> + <i>ω</i> Δ<i>t</i>), &nbsp;&nbsp; <i>v</i>′ = <i>v</i>, &nbsp;&nbsp; <i>ω</i>′ = <i>ω</i>
+  <span class="lbl">(7.2)</span>
+</div>
+<p>Jacobian ของ motion model (<i class="m">c</i> = cos<i class="m">θ</i><sub>m</sub>, <i class="m">s</i> = sin<i class="m">θ</i><sub>m</sub>):</p>
+<div class="eq" style="text-align:center">
+  <i>F</i> = ∂<i>f</i>/∂<b>s</b> =
+  <table class="mat"><tr><td>1</td><td>0</td><td>−<i>v s</i> Δ<i>t</i></td><td><i>c</i> Δ<i>t</i></td><td>−½ <i>v s</i> Δ<i>t</i><sup>2</sup></td></tr>
+  <tr><td>0</td><td>1</td><td><i>v c</i> Δ<i>t</i></td><td><i>s</i> Δ<i>t</i></td><td>½ <i>v c</i> Δ<i>t</i><sup>2</sup></td></tr>
+  <tr><td>0</td><td>0</td><td>1</td><td>0</td><td>Δ<i>t</i></td></tr>
+  <tr><td>0</td><td>0</td><td>0</td><td>1</td><td>0</td></tr>
+  <tr><td>0</td><td>0</td><td>0</td><td>0</td><td>1</td></tr></table>
+  <span class="lbl">(7.3)</span>
+</div>
+<div class="eq">
+  <b>s</b> ← <i>f</i>(<b>s</b>), &nbsp;&nbsp;&nbsp;
+  <i>P</i> ← <i>F P F</i><sup>T</sup> + <i>Q</i> Δ<i>t</i>, &nbsp;&nbsp;&nbsp; <i>Q</i> = diag(10<sup>−4</sup>, 10<sup>−4</sup>, 10<sup>−4</sup>, 0.5, 1.0)
+  <span class="lbl">(7.4)</span>
+</div>
+<p><i class="m">Q</i> ของ <i class="m">v</i>, <i class="m">ω</i> มีค่าสูงเพื่อให้ตัวกรองยอมรับว่าความเร็วเปลี่ยนเร็วได้ (หุ่นเร่ง/เบรกตามคำสั่ง)
+ส่วน <i class="m">x</i>, <i class="m">y</i>, <i class="m">θ</i> มีค่าเล็กเพราะเปลี่ยนตามความเร็วเท่านั้น</p>
+
+<h3>Measurement update</h3>
+<p>การวัดทุกตัวเป็นเชิงเส้นในสถานะ (วัดองค์ประกอบของ <b class="m">s</b> ตรง ๆ) ดังนั้น <i class="m">H</i> เป็นแค่เมทริกซ์เลือกแถว:</p>
+<table>
+  <tr><th>เซนเซอร์</th><th>z</th><th><i>H</i> เลือก</th><th>variance <i>R</i></th><th>เหตุผลของค่า</th></tr>
+  <tr><td>Wheel odom</td><td class="m">[<i>v</i>, <i>ω</i>]</td><td class="m"><i>v</i>, <i>ω</i></td><td>0.0025, 0.01</td><td><i class="m">v</i> จากล้อแม่น (σ 0.05 m/s) แต่ <i class="m">ω</i> จากล้อแย่เมื่อลื่น (σ 0.1 rad/s)</td></tr>
+  <tr><td>IMU gyro</td><td class="m">[<i>ω</i>]</td><td class="m"><i>ω</i></td><td>0.0004</td><td>gyro วัดการหมุนจริง ไม่ขึ้นกับล้อ (σ 0.02 rad/s)</td></tr>
+  <tr><td>IMU yaw (เลือกได้)</td><td class="m">[<i>θ</i>]</td><td class="m"><i>θ</i></td><td>0.0025</td><td>แบบ relative เทียบกับค่าแรก ปิดไว้โดย default</td></tr>
+</table>
+<div class="eq">
+  <b>y</b> = <b>z</b> − <i>H</i><b>s</b> &nbsp;<span style="font-family:'Noto Sans Thai'" class="muted">(ถ้าเป็นมุม wrap ให้อยู่ใน [−π, π))</span><br>
+  <i>S</i> = <i>H P H</i><sup>T</sup> + <i>R</i>, &nbsp;&nbsp;&nbsp; <i>K</i> = <i>P H</i><sup>T</sup> <i>S</i><sup>−1</sup><br>
+  <b>s</b> ← <b>s</b> + <i>K</i><b>y</b>, &nbsp;&nbsp;&nbsp;
+  <i>P</i> ← (<i>I</i> − <i>KH</i>) <i>P</i> (<i>I</i> − <i>KH</i>)<sup>T</sup> + <i>K R K</i><sup>T</sup> &nbsp;
+  <span style="font-family:'Noto Sans Thai'" class="muted">(Joseph form: P สมมาตรและเป็นบวกเสมอ)</span>
+  <span class="lbl">(7.5)</span>
+</div>
+<p><b>ทำไม gyro ชนะล้อตอนลื่น:</b> สำหรับ <i class="m">ω</i> Kalman gain จะถ่วงน้ำหนักตาม 1/<i class="m">R</i>
+ได้ประมาณ 0.01 : 0.0004 → gyro มีน้ำหนักมากกว่าล้อประมาณ 25 เท่า ค่าประมาณ <i class="m">ω</i> จึงตาม gyro
+แต่ถ้า gyro หาย (timeout) ตัวกรองยังทำงานต่อด้วยล้ออย่างเดียว</p>
+<p><b>Outlier gating (เลือกได้):</b> ถ้า <i class="m"><b>y</b></i><sup>T</sup><i class="m">S</i><sup>−1</sup><i class="m"><b>y</b></i> (Mahalanobis distance²) เกิน threshold จะไม่ใช้ค่านั้น ปิดไว้โดย default</p>
+
+<figure>
+  <img src="figures/ekf_slip.svg">
+  <figcaption><b>รูปที่ 4</b> จำลองด้วยโค้ด <code>DiffDriveEKF</code> จริงและค่า parameter จริง: หุ่นเลี้ยว 8 วินาทีโดยล้อรายงานอัตราหมุนเกินจริง 25%
+  wheel odometry อย่างเดียวคลาดเคลื่อนทิศ 46° ส่วน EKF คลาดเคลื่อน 1.9°</figcaption>
+</figure>
+
+<h3>การทำงานของ node</h3>
+<ul>
+  <li>ทุกครั้งที่มีข้อมูล (odom 30 Hz, IMU 100 Hz) และทุกรอบ timer 50 Hz จะ predict ไปถึงเวลาปัจจุบันก่อน แล้วค่อย update</li>
+  <li>ส่ง <code>/odometry/filtered</code> (พร้อม covariance จาก <i class="m">P</i>) และ TF <code>odom→base_footprint</code> ที่ 50 Hz</li>
+  <li>รองรับ sim time: ถ้าเวลาเป็นศูนย์ (ยังไม่มี /clock) จะรอ ถ้าเวลาย้อนกลับ (reset sim) จะ reset ตัวกรอง</li>
+  <li>เตือนเมื่อ odom หรือ IMU หายเกิน 0.5 s · reset ได้ด้วย service <code>/ekf_node/reset</code></li>
+</ul>
+
+<!-- ============================== 8 ============================== -->
+<h2><span class="num">8</span>PID ความเร็ว</h2>
+<p>บอร์ด OpenCR ของ TurtleBot3 คุมความเร็วล้ออยู่แล้ว แต่ความเร็วจริงของหุ่นอาจไม่ตรงคำสั่ง
+(น้ำหนักบรรทุก, พื้นเอียง, แบตอ่อน) PID วงนอกนี้ (<code>velocity_pid_node.py</code>) วัดความเร็วจริงจาก EKF
+แล้วชดเชยให้ตรงกับคำสั่งของ Nav2 แยกกันสองแกน (<i class="m">v</i> และ <i class="m">ω</i>)</p>
+<div class="eq">
+  <i>e</i> = <i>r</i> − <i>y</i><br>
+  <i>u</i> = <i>k</i><sub>ff</sub><i>r</i> &nbsp;+&nbsp; <i>k</i><sub>p</sub><i>e</i> &nbsp;+&nbsp; <i>I</i> &nbsp;+&nbsp; <i>k</i><sub>d</sub><i>D</i>,
+  &nbsp;&nbsp;&nbsp; <i>u</i> ← clamp(<i>u</i>, ±<i>u</i><sub>max</sub>)
+  <span class="lbl">(8.1)</span><br>
+  <i>I</i> ← clamp(<i>I</i> + <i>k</i><sub>i</sub> <i>e</i> Δ<i>t</i>, &nbsp;±<i>I</i><sub>max</sub>) &nbsp;
+  <span style="font-family:'Noto Sans Thai'" class="muted">(ทำเฉพาะเมื่อไม่ทำให้ saturation แย่ลง)</span>
+  <span class="lbl">(8.2)</span><br>
+  <i>D</i> ← <i>D</i> + <i>α</i> ( −(<i>y</i><sub>k</sub> − <i>y</i><sub>k−1</sub>)/Δ<i>t</i> − <i>D</i> ) &nbsp;
+  <span style="font-family:'Noto Sans Thai'" class="muted">(derivative บนค่าวัด + low-pass, α = 0.3)</span>
+  <span class="lbl">(8.3)</span>
+</div>
+<table>
+  <tr><th>องค์ประกอบ</th><th>เหตุผล</th></tr>
+  <tr><td>Feed-forward <i class="m">k</i><sub>ff</sub><i class="m">r</i></td><td>ส่งคำสั่งตั้งต้นเท่ากับค่าที่ต้องการ PID แค่แก้ส่วนต่าง จึงตอบสนองเร็วและไม่ต้องใช้ gain สูง</td></tr>
+  <tr><td>Integral</td><td>ลบ error คงค้าง (steady-state) ที่เกิดจากมอเตอร์อ่อน/โหลด</td></tr>
+  <tr><td>Conditional integration (anti-windup)</td><td>ถ้า output ชนขอบอยู่และ error ดันไปทางเดิม จะไม่สะสม integral ป้องกันการพุ่งเกินเมื่อหลุดจาก saturation</td></tr>
+  <tr><td>Derivative บนค่าวัด</td><td>ไม่กระชาก (derivative kick) เมื่อคำสั่งเปลี่ยนแบบขั้นบันได</td></tr>
+</table>
+
+<table>
+  <tr><th>แกน</th><th class="n"><i>k</i><sub>p</sub></th><th class="n"><i>k</i><sub>i</sub></th><th class="n"><i>k</i><sub>d</sub></th><th class="n"><i>k</i><sub>ff</sub></th><th class="n"><i>I</i><sub>max</sub></th><th class="n"><i>u</i><sub>max</sub> (burger)</th></tr>
+  <tr><td>linear <i class="m">v</i></td><td class="n">0.5</td><td class="n">1.0</td><td class="n">0</td><td class="n">1.0</td><td class="n">0.1 m/s</td><td class="n">0.22 m/s</td></tr>
+  <tr><td>angular <i class="m">ω</i></td><td class="n">0.5</td><td class="n">1.0</td><td class="n">0</td><td class="n">1.0</td><td class="n">0.5 rad/s</td><td class="n">1.5 rad/s</td></tr>
+</table>
+
+<h3>กฎความปลอดภัย</h3>
+<ul>
+  <li><b>ไม่หน่วงคำสั่งหยุด:</b> ถ้าคำสั่งเป็นศูนย์ทั้งสองแกน (เช่น collision monitor สั่ง STOP) ส่ง 0 ทันทีและ reset integral</li>
+  <li><b>คำสั่งหาย</b> เกิน 0.5 s: ส่ง 0 อีก 0.5 s แล้วหยุดส่ง เพื่อให้ teleop ใช้ <code>/cmd_vel</code> ต่อได้</li>
+  <li><b>Feedback หาย</b> เกิน 0.3 s: ทำงานแบบ feed-forward อย่างเดียว (open loop) และเตือน</li>
+  <li><b>ปิดโปรแกรม (Ctrl+C):</b> ส่งคำสั่ง 0 ครั้งสุดท้ายก่อนปิด (ทดสอบแล้วทั้งกดครั้งเดียวและสองครั้งติดกัน)</li>
+  <li>ปรับ gain ระหว่างรันได้: <code>ros2 param set /velocity_pid linear.kp 0.8</code> · ดูค่าที่ <code>/velocity_pid/debug</code></li>
+</ul>
+<figure>
+  <img src="figures/pid_step.svg">
+  <figcaption><b>รูปที่ 5</b> จำลองด้วยคลาส <code>PID</code> จริง กับ plant อันดับหนึ่งที่มีอัตราขยาย 0.8 (มอเตอร์อ่อน 20%), τ = 0.1 s:
+  ซ้าย open loop ได้แค่ 0.160 m/s ส่วน PID ไปถึง 0.195 m/s ที่ 3 s และเข้าใกล้ 0.2 · ขวา ถ้าจำกัดคำสั่งที่ 0.22 m/s
+  PID จะชนเพดาน (0.8 × 0.22 = 0.176 m/s คือความเร็วสูงสุดที่ทำได้จริง) และ anti-windup ป้องกัน integral สะสม</figcaption>
+</figure>
+
+<!-- ============================== 9 ============================== -->
+<h2><span class="num">9</span>การรวม parameter ใน launch</h2>
+<p>แทนที่จะมีไฟล์ Nav2 แยกตาม controller × รุ่นหุ่น launch file สร้างไฟล์ parameter ตอนรันโดยรวม 4 ชั้น
+(ชั้นหลังทับชั้นก่อนแบบ deep merge) แล้วส่งให้ <code>nav2_bringup</code>:</p>
+<ol>
+  <li><code>param/nav2_base.yaml</code> — ค่าส่วนกลาง (AMCL, costmaps, planner, collision monitor …)</li>
+  <li><code>param/controllers/dwb.yaml</code> หรือ <code>mppi.yaml</code> — บล็อก <code>FollowPath</code></li>
+  <li>ค่าตามรุ่นหุ่น — robot radius, ความเร็วสูงสุด, ขนาดโซน collision monitor</li>
+  <li>การเชื่อมต่อ — <code>odom_topic</code> ชี้ไป EKF, ทางออกของ collision monitor ไป <code>cmd_vel_ref</code> เมื่อใช้ PID, ตำแหน่งเริ่มของ AMCL</li>
+</ol>
+<table>
+  <tr><th>รุ่น</th><th class="n">robot radius</th><th class="n">v<sub>max</sub></th><th class="n">ω<sub>max</sub></th></tr>
+  <tr><td>burger</td><td class="n">0.105 m</td><td class="n">0.22 m/s</td><td class="n">1.5 rad/s</td></tr>
+  <tr><td>waffle / waffle_pi</td><td class="n">0.22 m</td><td class="n">0.26 m/s</td><td class="n">1.0 rad/s</td></tr>
+</table>
+
+<!-- ============================== 10 ============================== -->
+<h2><span class="num">10</span>Simulation ใน Gazebo</h2>
+<h3>โลกทางเดิน</h3>
+<p>กำแพงหนา 0.1 m สูง 0.5 m ล้อมพื้นที่ภายใน <b>x ∈ [0, 10], y ∈ [−1, 1]</b> (2 m × 10 m) หุ่นเริ่มที่ (0.3, 0)
+ที่ปลายด้าน 2 m หันไปทาง +x ตามแนวยาว พิกัดของโลกตรงกับ <code>map</code> frame ของ Nav2
+map สร้างด้วยสคริปต์จากตัวเลขเดียวกับโลก (<code>make_corridor_map</code>) ได้ช่องว่าง 200 × 40 ช่อง
+AMCL ตั้งตำแหน่งเริ่มจากจุด spawn ให้อัตโนมัติ</p>
+
+<h3>Model ของหุ่นและ bridge</h3>
+<table>
+  <tr><th>ส่วน</th><th>รายละเอียด</th></tr>
+  <tr><td>DiffDrive</td><td>ระยะห่างล้อ 0.160 m, รัศมีล้อ 0.033 m, จำกัด 0.22 m/s, 2.84 rad/s · TF ส่งไป topic ส่วนตัวที่ไม่ bridge</td></tr>
+  <tr><td>LiDAR</td><td>gpu_lidar 360 ลำแสง, 0.16–8 m, 5 Hz, noise σ 0.01 m (สเปก LDS-02)</td></tr>
+  <tr><td>IMU</td><td>100 Hz, gyro noise σ 2×10<sup>−4</sup> rad/s</td></tr>
+  <tr><td>Bridge (ros_gz)</td><td>gz→ROS: <code>/clock /scan /imu /odom /joint_states</code> · ROS→gz: <code>/cmd_vel</code> (TwistStamped)
+      · service: <code>/world/corridor/create</code>, <code>/world/corridor/remove</code></td></tr>
+</table>
+
+<h3>สิ่งกีดขวางเคลื่อนที่</h3>
+<p>แต่ละตัวเป็น model ทรงกระบอก (รัศมี 0.12 m สูง 0.5 m) ที่ปิดแรงโน้มถ่วงและลอยเหนือพื้น 1 cm
+และมี plugin <code>VelocityControl</code> ตั้ง <code>initial_linear</code> = (0.3, 0, 0) ในกรอบของ model
+จึงวิ่งเป็นเส้นตรงด้วยความเร็วคงที่ไปตามทิศที่หันอยู่โดยไม่ต้องส่งคำสั่งทุกรอบ ตัว spawner คำนวณเวลาที่ต้องลบ:</p>
+<div class="eq">
+  <i>t</i><sub>despawn</sub> = <i>t</i><sub>spawn</sub> + <i>d</i> / <i>v</i> = <i>t</i><sub>spawn</sub> + 1.0 / 0.3 ≈ <i>t</i><sub>spawn</sub> + 3.3 s &nbsp;
+  <span style="font-family:'Noto Sans Thai'" class="muted">(ใช้ sim time)</span>
+  <span class="lbl">(10.1)</span>
+</div>
+<table>
+  <tr><th>วิธี spawn</th><th>ทิศที่วิ่ง</th></tr>
+  <tr><td>คลิกด้วย <b>Publish Point</b> ใน RViz</td><td><code>cross</code>: ถ้าจุดอยู่ฝั่ง y &gt; 0 วิ่งไป −y ถ้าไม่ใช่วิ่งไป +y (ข้ามเส้นกลางทางเดิน) หรือ <code>toward_robot</code>: วิ่งเข้าหาหุ่น</td></tr>
+  <tr><td>publish <code>/spawn_obstacle</code> (PoseStamped)</td><td>ตาม yaw ของ orientation ที่ส่งมา</td></tr>
+  <tr><td>auto (<code>auto_spawn_period</code> &gt; 0)</td><td>เกิดหน้าหุ่น 1.5 m เยื้องข้าง 0.5 m สลับซ้ายขวา แล้ววิ่งตัดหน้า (หันตั้งฉากกับทิศหุ่น)</td></tr>
+</table>
+<p>ทุกครั้งที่ spawn จะแสดงลูกศรเส้นทางใน RViz (<code>/obstacle_paths</code>) และเมื่อปิดโปรแกรมจะลบสิ่งกีดขวางที่ยังค้างอยู่</p>
+
+<!-- ============================== 11 ============================== -->
+<h2><span class="num">11</span>การทดสอบและผลลัพธ์</h2>
+<h3>Unit test (20 ตัว ผ่านทั้งหมด)</h3>
+<ul>
+  <li><b>EKF:</b> วิ่งตรง 5 s ได้ระยะ 1.0 m, วิ่งวงกลมครบรอบกลับจุดเดิม (&lt; 5 cm), gyro ชนะล้อที่ลื่น, wrap มุมข้าม ±π ถูก, P สมมาตรและเป็นบวกหลัง 500 รอบ, gating ตัด outlier</li>
+  <li><b>PID:</b> ลบ steady-state error (0.14 → 0.20 m/s), saturation, anti-windup</li>
+  <li><b>Parameter:</b> merge ถูกทั้ง DWB/MPPI × รุ่นหุ่น × มี/ไม่มี PID/EKF, model_dt ของ MPPI = 1/controller_frequency</li>
+  <li><b>Sim:</b> map ตรงกับกำแพงใน world, map ที่ส่งมาตรงกับที่สคริปต์สร้าง, SDF ของสิ่งกีดขวางถูกต้อง, ทิศ cross</li>
+</ul>
+
+<h3>ทดสอบใน Gazebo (headless)</h3>
+<p>ส่งเป้าหมาย (9.5, 0) แล้วสคริปต์ทดสอบ spawn สิ่งกีดขวางเมื่อหุ่นผ่านตำแหน่งที่กำหนด:
+x = 2.0 ตัดหน้าจากซ้าย, x = 5.0 ตัดหน้าจากขวา, x = 7.5 วิ่งสวนตรงเข้าหา วัดระยะจากตำแหน่งจริงใน Gazebo</p>
+<figure>
+  <img src="figures/trajectories.svg">
+  <figcaption><b>รูปที่ 6</b> เส้นทางจริงของหุ่น (สุ่มทุก 2 s) ในรอบทดสอบสุดท้ายของแต่ละ controller วงกลมแดงคือจุดเกิดของสิ่งกีดขวาง ลูกศรคือเส้นทาง 1 m</figcaption>
+</figure>
+<table>
+  <tr><th>ผล</th><th class="n">MPPI</th><th class="n">DWB</th></tr>
+  <tr><td>ถึงเป้าหมาย</td><td class="n ok">สำเร็จ</td><td class="n ok">สำเร็จ</td></tr>
+  <tr><td>สิ่งกีดขวาง 1 (ตัดหน้า) ระยะห่างผิวถึงผิว</td><td class="n">0.43 m</td><td class="n">0.26 m</td></tr>
+  <tr><td>สิ่งกีดขวาง 2 (ตัดหน้า)</td><td class="n">0.38 m</td><td class="n">0.42 m</td></tr>
+  <tr><td>สิ่งกีดขวาง 3 (สวน) ประมาณหุ่นเป็นวงกลม 0.105 m</td><td class="n bad">−0.07 m</td><td class="n bad">−0.07 m</td></tr>
+  <tr><td>สิ่งกีดขวาง 3 ตรวจกับกล่องตัวหุ่นจริง (0.14×0.14 m)</td><td class="n bad">แตะ ~8 mm</td><td class="n bad">แตะ ~8 mm</td></tr>
+  <tr><td>ส่ายออกจากเส้นกลางมากสุด |y|</td><td class="n">0.12 m</td><td class="n">0.34 m</td></tr>
+  <tr><td>ตำแหน่งหยุดจริง (เป้า x = 9.5)</td><td class="n">9.35</td><td class="n">9.29</td></tr>
+</table>
+<p>นอกจากนี้ทดสอบ MPPI กับ auto-spawn ทุก 6 s (สิ่งกีดขวาง 18 ตัวในรอบเดียว) หุ่นยังถึงเป้า (หยุดที่ x = 9.43)
+และก่อนมี Gazebo ได้ทดสอบกับหุ่นจำลองแบบ kinematic บนแผนที่ turtlebot3_world: ทั้งสอง controller ถึงเป้าโดยไม่ชน
+หลบกล่องที่ขวางทางเดินในระยะ 0.33 m (ใช้ robot_localization) และ PID เพิ่มคำสั่งเป็น 1.12 เท่าเพื่อชดเชยมอเตอร์ที่อ่อน 20%</p>
+
+<!-- ============================== 12 ============================== -->
+<h2><span class="num">12</span>ปัญหาที่พบและวิธีแก้</h2>
+<table>
+  <tr><th style="width:28%">ปัญหา</th><th>สาเหตุ</th><th style="width:30%">วิธีแก้</th></tr>
+  <tr><td>หุ่นค้างห่างเป้า 4 cm นาน ~45 s</td>
+      <td>ทางเดินยาวเรียบ LiDAR 3.5 m มองไม่เห็นกำแพงปลายทั้งสองด้าน AMCL จึงไม่แน่ใจตำแหน่งตามแนว x
+          และ AMCL อัปเดตเฉพาะเมื่อเคลื่อนที่ ≥ 0.25 m หรือหมุน ≥ 0.2 rad เมื่อหุ่นหยุด error จึงค้างจน recovery สั่งหมุน</td>
+      <td>LiDAR ใน sim ใช้สเปก LDS-02 (8 m) และ AMCL <code>update_min_d/a</code> = 0.1 · รอบหลังจากนั้นไม่ค้างอีก</td></tr>
+  <tr><td><code>robot_localization</code> ใช้ odom ไม่ได้ดี</td>
+      <td>driver ส่ง covariance ของ <code>/odom</code> เป็นศูนย์ (หมายถึงแม่นสมบูรณ์)</td>
+      <td>แก้ <code>turtlebot3_node</code> ให้ส่ง covariance</td></tr>
+  <tr><td>PID / spawner พังตอน Ctrl+C</td>
+      <td>Ctrl+C ส่งสัญญาณสองครั้ง (จาก terminal และจาก ros2 launch) ครั้งที่สองมาระหว่างส่งคำสั่งหยุด</td>
+      <td>จัดการสัญญาณเอง ไม่สนใจสัญญาณซ้ำ ส่งคำสั่ง 0 และลบสิ่งกีดขวางก่อนปิด</td></tr>
+</table>
+
+<!-- ============================== 13 ============================== -->
+<h2><span class="num">13</span>ข้อจำกัดและงานต่อไป</h2>
+<div class="box warn">
+  <h4>สิ่งกีดขวางที่วิ่งสวนเข้าหา</h4>
+  Costmap และ controller ของ Nav2 มองทุกอย่างเป็นของนิ่งในแต่ละรอบ ไม่รู้ว่าสิ่งกีดขวางกำลังวิ่งมาทางไหน
+  collision monitor สั่งหุ่นหยุดได้ แต่ของที่วิ่งเข้าหายังชนหุ่นที่หยุดอยู่ได้
+  ทางแก้คือ track สิ่งกีดขวางจาก LiDAR (เช่น clustering + Kalman filter ต่อวัตถุ) แล้วทำนายตำแหน่งในอนาคตใส่ costmap
+  หรือให้ MPPI มี critic ที่ใช้ตำแหน่งที่ทำนาย
+</div>
+<ul>
+  <li><b>AMCL ในทางเดินเรียบ</b> ไม่แน่ใจตำแหน่งตามแนวยาวประมาณ 0.15–0.2 m หุ่นจึงหยุดก่อนเป้าเล็กน้อย</li>
+  <li><b>ยังไม่ได้ทดสอบกับหุ่นจริง</b> ค่า noise ของ EKF และ gain ของ PID เป็นค่าประมาณเริ่มต้น ต้องจูนกับหุ่นจริง</li>
+  <li><b>IMU ของ TurtleBot3 ส่ง covariance เป็นศูนย์</b> ถ้าใช้ <code>ekf:=robot_localization</code> จะเชื่อ gyro มากเกินไป
+      (EKF ที่เขียนเองไม่มีปัญหานี้ เพราะกำหนด variance ในไฟล์ parameter)</li>
+  <li><b>Simulation รองรับเฉพาะ burger</b></li>
+</ul>
+
+<!-- ============================== 14 ============================== -->
+<h2><span class="num">14</span>วิธีใช้งาน</h2>
+<pre># build (ครั้งแรก หรือหลังเพิ่มไฟล์)
+cd ~/TURTLE
+colcon build --symlink-install --packages-up-to turtlebot3_reactive_sim
+source ~/TURTLE/install/setup.bash          # ทุก terminal ใหม่
+
+# simulation (Gazebo + Nav2 + EKF + PID + RViz)
+ros2 launch turtlebot3_reactive_sim corridor_sim.launch.py                  # MPPI (default)
+ros2 launch turtlebot3_reactive_sim corridor_sim.launch.py controller:=dwb
+ros2 launch turtlebot3_reactive_sim corridor_sim.launch.py auto_spawn_period:=6.0
+
+# หุ่นจริง
+ros2 launch turtlebot3_reactive_nav robot.launch.py                          # บนหุ่น
+ros2 launch turtlebot3_reactive_nav reactive_navigation.launch.py map:=$HOME/map.yaml   # บน PC</pre>
+<p>ใน RViz: กด <b>Nav2 Goal</b> คลิกปลายทางเดิน (x ≈ 9.5) แล้วระหว่างหุ่นวิ่งกด <b>Publish Point</b> คลิกในทางเดินเพื่อ spawn สิ่งกีดขวาง</p>
+<table>
+  <tr><th>Launch argument</th><th>Default</th><th>ค่าที่เลือกได้</th></tr>
+  <tr><td class="mono">controller</td><td class="mono">mppi</td><td class="mono">dwb, mppi</td></tr>
+  <tr><td class="mono">ekf</td><td class="mono">custom</td><td class="mono">custom, robot_localization, none</td></tr>
+  <tr><td class="mono">use_pid</td><td class="mono">true</td><td class="mono">true, false</td></tr>
+  <tr><td class="mono">auto_spawn_period</td><td class="mono">0.0</td><td>&gt; 0 = spawn อัตโนมัติทุก N วินาที</td></tr>
+  <tr><td class="mono">obstacle_speed / obstacle_distance</td><td class="mono">0.3 / 1.0</td><td>m/s / m</td></tr>
+  <tr><td class="mono">gui</td><td class="mono">true</td><td>false = ไม่เปิดหน้าต่าง Gazebo</td></tr>
+</table>
+
+</body>
+</html>

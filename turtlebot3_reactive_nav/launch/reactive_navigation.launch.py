@@ -1,0 +1,160 @@
+"""TurtleBot3 reactive navigation: Nav2 (DWB | MPPI) + EKF + velocity PID.
+
+Command flow (use_pid:=true):
+  bt_navigator -> planner -> controller_server [DWB|MPPI] -> cmd_vel_nav
+    -> velocity_smoother -> cmd_vel_smoothed -> collision_monitor -> cmd_vel_ref
+    -> velocity_pid (feedback: /odometry/filtered) -> /cmd_vel -> turtlebot3_node
+
+TF:
+  map -> odom            : AMCL
+  odom -> base_footprint : EKF (ekf_node or robot_localization)
+                           robot driver must run with odometry.publish_tf=false
+                           (use this package's robot.launch.py on the robot)
+
+Examples:
+  ros2 launch turtlebot3_reactive_nav reactive_navigation.launch.py controller:=mppi
+  ros2 launch turtlebot3_reactive_nav reactive_navigation.launch.py controller:=dwb \
+      ekf:=robot_localization use_pid:=false map:=$HOME/map.yaml
+"""
+
+import os
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, LogInfo,
+                            OpaqueFunction)
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
+
+from turtlebot3_reactive_nav.param_utils import (CONTROLLERS, EKF_TYPES, MODEL_LIMITS,
+                                                 build_nav2_params, deep_merge, odom_topic_for,
+                                                 write_temp_yaml)
+
+PKG = 'turtlebot3_reactive_nav'
+
+
+def as_bool(value):
+    return str(value).lower() in ('true', '1', 'yes', 'on')
+
+
+def setup(context):
+    pkg_dir = get_package_share_directory(PKG)
+    cfg = {name: LaunchConfiguration(name).perform(context) for name in (
+        'controller', 'ekf', 'use_pid', 'model', 'map', 'use_sim_time', 'autostart',
+        'rviz', 'slam', 'use_composition', 'params_file', 'initial_pose', 'rviz_config')}
+
+    controller = cfg['controller'].lower()
+    ekf_type = cfg['ekf'].lower()
+    model = cfg['model'].lower()
+    use_pid = as_bool(cfg['use_pid'])
+    use_sim_time = as_bool(cfg['use_sim_time'])
+
+    if controller not in CONTROLLERS:
+        raise RuntimeError(f'controller must be one of {CONTROLLERS}, got "{controller}"')
+    if ekf_type not in EKF_TYPES:
+        raise RuntimeError(f'ekf must be one of {EKF_TYPES}, got "{ekf_type}"')
+    if model not in MODEL_LIMITS:
+        raise RuntimeError(f'model must be one of {tuple(MODEL_LIMITS)}, got "{model}"')
+
+    # ---------------------------------------------------------------- Nav2
+    if cfg['params_file']:
+        nav2_params = cfg['params_file']
+    else:
+        data = build_nav2_params(
+            os.path.join(pkg_dir, 'param', 'nav2_base.yaml'),
+            os.path.join(pkg_dir, 'param', 'controllers', f'{controller}.yaml'),
+            model, controller, ekf_type, use_pid)
+        if cfg['initial_pose']:
+            x, y, yaw = (float(v) for v in cfg['initial_pose'].split(','))
+            data = deep_merge(data, {'amcl': {'ros__parameters': {
+                'set_initial_pose': True,
+                'initial_pose': {'x': x, 'y': y, 'z': 0.0, 'yaw': yaw}}}})
+        nav2_params = write_temp_yaml(data, f'tb3_nav2_{controller}_')
+
+    actions = [
+        LogInfo(msg=f'[{PKG}] model={model} controller={controller.upper()} '
+                    f'ekf={ekf_type} pid={use_pid} params={nav2_params}'),
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(
+                get_package_share_directory('nav2_bringup'), 'launch', 'bringup_launch.py')),
+            launch_arguments={
+                'map': cfg['map'],
+                'slam': cfg['slam'],
+                'use_sim_time': cfg['use_sim_time'],
+                'params_file': nav2_params,
+                'autostart': cfg['autostart'],
+                'use_composition': cfg['use_composition'],
+            }.items()),
+    ]
+
+    # ----------------------------------------------------------------- EKF
+    if ekf_type == 'custom':
+        actions.append(Node(
+            package=PKG, executable='ekf_node', name='ekf_node', output='screen',
+            parameters=[os.path.join(pkg_dir, 'param', 'ekf.yaml'),
+                        {'use_sim_time': use_sim_time}]))
+    elif ekf_type == 'robot_localization':
+        actions.append(Node(
+            package='robot_localization', executable='ekf_node', name='ekf_filter_node',
+            output='screen',
+            parameters=[os.path.join(pkg_dir, 'param', 'robot_localization_ekf.yaml'),
+                        {'use_sim_time': use_sim_time}]))
+
+    # ----------------------------------------------------------------- PID
+    if use_pid:
+        lim = MODEL_LIMITS[model]
+        actions.append(Node(
+            package=PKG, executable='velocity_pid_node', name='velocity_pid', output='screen',
+            parameters=[os.path.join(pkg_dir, 'param', 'velocity_pid.yaml'), {
+                'use_sim_time': use_sim_time,
+                'feedback_topic': odom_topic_for(ekf_type),
+                'linear.out_limit': lim['max_v'],
+                'angular.out_limit': lim['max_w'],
+            }]))
+
+    # ---------------------------------------------------------------- RViz
+    if as_bool(cfg['rviz']):
+        actions.append(Node(
+            package='rviz2', executable='rviz2', name='rviz2', output='screen',
+            arguments=['-d', cfg['rviz_config'] or os.path.join(
+                get_package_share_directory('turtlebot3_navigation2'), 'rviz', 'tb3_navigation2.rviz')],
+            parameters=[{'use_sim_time': use_sim_time}]))
+
+    return actions
+
+
+def generate_launch_description():
+    default_map = os.path.join(
+        get_package_share_directory('turtlebot3_navigation2'), 'map', 'map.yaml')
+
+    return LaunchDescription([
+        DeclareLaunchArgument('controller', default_value='mppi',
+                              description='Local controller: dwb | mppi'),
+        DeclareLaunchArgument('ekf', default_value='custom',
+                              description='Odometry EKF: custom | robot_localization | none'),
+        DeclareLaunchArgument('use_pid', default_value='true',
+                              description='Insert closed-loop velocity PID before /cmd_vel'),
+        DeclareLaunchArgument('model', default_value=os.environ.get('TURTLEBOT3_MODEL', 'burger'),
+                              description='burger | waffle | waffle_pi'),
+        DeclareLaunchArgument('map', default_value=default_map,
+                              description='Full path to map yaml'),
+        DeclareLaunchArgument('slam', default_value='False',
+                              description='Run SLAM instead of map_server + AMCL'),
+        DeclareLaunchArgument('use_sim_time', default_value='false',
+                              description='Use /clock from Gazebo'),
+        DeclareLaunchArgument('autostart', default_value='true',
+                              description='Automatically activate Nav2 lifecycle nodes'),
+        DeclareLaunchArgument('use_composition', default_value='False',
+                              description='Run Nav2 in a single component container'),
+        DeclareLaunchArgument('rviz', default_value='true', description='Start RViz'),
+        DeclareLaunchArgument('rviz_config', default_value='',
+                              description='RViz config (default: turtlebot3_navigation2)'),
+        DeclareLaunchArgument('initial_pose', default_value='',
+                              description='"x,y,yaw" in map frame: AMCL starts here '
+                                          '(no need for 2D Pose Estimate)'),
+        DeclareLaunchArgument('params_file', default_value='',
+                              description='Use this Nav2 params file as-is instead of the '
+                                          'generated one (controller/model args ignored)'),
+        OpaqueFunction(function=setup),
+    ])
