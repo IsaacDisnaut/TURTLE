@@ -7,9 +7,9 @@ Command flow (use_pid:=true):
 
 TF:
   map -> odom            : AMCL
-  odom -> base_footprint : EKF (ekf_node or robot_localization)
-                           robot driver must run with odometry.publish_tf=false
-                           (use this package's robot.launch.py on the robot)
+  odom -> base_footprint : real robot: turtlebot3_node (stock bringup, run separately);
+                           the EKF only publishes /odometry/filtered (ekf_publish_tf:=false)
+                           Gazebo sim: the EKF (sim.launch.py sets ekf_publish_tf:=true)
 
 Examples:
   ros2 launch turtlebot3_reactive_nav reactive_navigation.launch.py controller:=mppi
@@ -42,13 +42,15 @@ def setup(context):
     pkg_dir = get_package_share_directory(PKG)
     cfg = {name: LaunchConfiguration(name).perform(context) for name in (
         'controller', 'ekf', 'use_pid', 'model', 'map', 'use_sim_time', 'autostart',
-        'rviz', 'slam', 'use_composition', 'params_file', 'initial_pose', 'rviz_config')}
+        'rviz', 'slam', 'use_composition', 'params_file', 'initial_pose', 'rviz_config',
+        'ekf_publish_tf')}
 
     controller = cfg['controller'].lower()
     ekf_type = cfg['ekf'].lower()
     model = cfg['model'].lower()
     use_pid = as_bool(cfg['use_pid'])
     use_sim_time = as_bool(cfg['use_sim_time'])
+    ekf_tf = as_bool(cfg['ekf_publish_tf'])
 
     if controller not in CONTROLLERS:
         raise RuntimeError(f'controller must be one of {CONTROLLERS}, got "{controller}"')
@@ -93,24 +95,38 @@ def setup(context):
         actions.append(Node(
             package=PKG, executable='ekf_node', name='ekf_node', output='screen',
             parameters=[os.path.join(pkg_dir, 'param', 'ekf.yaml'),
-                        {'use_sim_time': use_sim_time}]))
+                        {'use_sim_time': use_sim_time, 'publish_tf': ekf_tf}]))
     elif ekf_type == 'robot_localization':
         actions.append(Node(
             package='robot_localization', executable='ekf_node', name='ekf_filter_node',
             output='screen',
             parameters=[os.path.join(pkg_dir, 'param', 'robot_localization_ekf.yaml'),
+                        {'use_sim_time': use_sim_time, 'publish_tf': ekf_tf}]))
+
+    # ------------------------------------------------------- lidar noise filter
+    # /scan -> /scan_filtered for the costmaps (collision_monitor and AMCL keep raw /scan)
+    actions.append(Node(
+        package=PKG, executable='scan_filter_node', name='scan_filter', output='screen',
+        parameters=[os.path.join(pkg_dir, 'param', 'scan_filter.yaml'),
+                    {'use_sim_time': use_sim_time}]))
+
+    # ------------------------------------------- scan-to-map re-localisation
+    # Checks how well the lidar fits the map at AMCL's pose; if a nearby pose fits clearly
+    # better (e.g. heading drift from a biased gyro) it sends it to AMCL on /initialpose.
+    if not as_bool(cfg['slam']):
+        actions.append(Node(
+            package=PKG, executable='scan_map_corrector_node', name='scan_map_corrector',
+            output='screen',
+            parameters=[os.path.join(pkg_dir, 'param', 'scan_map_corrector.yaml'),
                         {'use_sim_time': use_sim_time}]))
 
     # ----------------------------------------------------------------- PID
     if use_pid:
-        lim = MODEL_LIMITS[model]
         actions.append(Node(
             package=PKG, executable='velocity_pid_node', name='velocity_pid', output='screen',
             parameters=[os.path.join(pkg_dir, 'param', 'velocity_pid.yaml'), {
                 'use_sim_time': use_sim_time,
                 'feedback_topic': odom_topic_for(ekf_type),
-                'linear.out_limit': lim['max_v'],
-                'angular.out_limit': lim['max_w'],
             }]))
 
     # ---------------------------------------------------------------- RViz
@@ -126,19 +142,23 @@ def setup(context):
 
 def generate_launch_description():
     default_map = os.path.join(
-        get_package_share_directory('turtlebot3_navigation2'), 'map', 'map.yaml')
+        get_package_share_directory(PKG), 'maps', 'l_wall_real.yaml')
 
     return LaunchDescription([
         DeclareLaunchArgument('controller', default_value='mppi',
                               description='Local controller: dwb | mppi'),
         DeclareLaunchArgument('ekf', default_value='custom',
                               description='Odometry EKF: custom | robot_localization | none'),
+        DeclareLaunchArgument('ekf_publish_tf', default_value='false',
+                              description='EKF also publishes TF odom->base_footprint. Keep false '
+                                          'with the stock turtlebot3 bringup (the driver publishes '
+                                          'it); the Gazebo sim sets true'),
         DeclareLaunchArgument('use_pid', default_value='true',
                               description='Insert closed-loop velocity PID before /cmd_vel'),
         DeclareLaunchArgument('model', default_value=os.environ.get('TURTLEBOT3_MODEL', 'burger'),
                               description='burger | waffle | waffle_pi'),
         DeclareLaunchArgument('map', default_value=default_map,
-                              description='Full path to map yaml'),
+                              description='Full path to map yaml (default: maps/l_wall_real.yaml)'),
         DeclareLaunchArgument('slam', default_value='False',
                               description='Run SLAM instead of map_server + AMCL'),
         DeclareLaunchArgument('use_sim_time', default_value='false',

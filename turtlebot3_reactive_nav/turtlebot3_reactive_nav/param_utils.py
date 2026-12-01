@@ -9,11 +9,11 @@ import yaml
 CONTROLLERS = ('dwb', 'mppi')
 EKF_TYPES = ('custom', 'robot_localization', 'none')
 
-# Physical / navigation limits per TurtleBot3 model.
+# Robot radius per TurtleBot3 model. Speeds and inflation are set in the param files.
 MODEL_LIMITS = {
-    'burger': {'robot_radius': 0.105, 'max_v': 0.22, 'max_w': 1.5},
-    'waffle': {'robot_radius': 0.22, 'max_v': 0.26, 'max_w': 1.0},
-    'waffle_pi': {'robot_radius': 0.22, 'max_v': 0.26, 'max_w': 1.0},
+    'burger': {'robot_radius': 0.105},
+    'waffle': {'robot_radius': 0.22},
+    'waffle_pi': {'robot_radius': 0.22},
 }
 
 
@@ -29,26 +29,11 @@ def deep_merge(base, overlay):
 
 
 def model_overlay(model, controller):
-    lim = MODEL_LIMITS[model]
-    r, v, w = lim['robot_radius'], lim['max_v'], lim['max_w']
-
-    if controller == 'dwb':
-        follow = {'max_vel_x': v, 'max_speed_xy': v, 'max_vel_theta': w}
-    else:
-        follow = {'vx_max': v, 'wz_max': w}
-
+    r = MODEL_LIMITS[model]['robot_radius']
+    # Velocities, inflation and collision-monitor zones are NOT set here: edit the param files.
     return {
-        'controller_server': {'ros__parameters': {'FollowPath': follow}},
         'local_costmap': {'local_costmap': {'ros__parameters': {'robot_radius': r}}},
         'global_costmap': {'global_costmap': {'ros__parameters': {'robot_radius': r}}},
-        'velocity_smoother': {'ros__parameters': {
-            'max_velocity': [v, 0.0, w],
-            'min_velocity': [-v, 0.0, -w],
-        }},
-        'collision_monitor': {'ros__parameters': {
-            'PolygonStop': {'radius': round(r + 0.05, 3)},
-            'PolygonSlow': {'radius': round(r + 0.20, 3)},
-        }},
     }
 
 

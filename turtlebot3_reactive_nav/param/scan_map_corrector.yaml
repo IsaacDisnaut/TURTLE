@@ -1,0 +1,20 @@
+# scan_map_corrector (turtlebot3_reactive_nav/scan_map_corrector_node)
+# Re-localises AMCL when the lidar scan clearly fits the map better at a nearby pose.
+# Watch it: ros2 topic echo /scan_match  ->  [current_fit, best_fit, dx, dy, dyaw_deg, applied]
+scan_map_corrector:
+  ros__parameters:
+    enabled: true
+    scan_topic: scan            # raw scan (matching uses every return)
+    period: 1.0                 # [s] check once per second
+    sigma: 0.05                 # [m] how close a point must be to a wall to count as a fit
+    lin_window: 0.25            # [m] search +- in x/y around AMCL's pose
+    ang_window_deg: 35.0        # [deg] search +- in yaw (gyro drift reached 30 deg in dwb_2)
+    prior_weight: 0.05          # prefer small corrections (long corridors are ambiguous)
+    min_score: 0.6              # only correct to a pose that fits well (0..1)
+    min_gain: 0.15              # ... and fits this much better than AMCL's pose
+    min_correction: 0.04        # [m] smaller corrections are ignored ...
+    min_correction_deg: 3.0     # [deg] ... unless the yaw is off by at least this
+    apply_fraction: 1.0         # 1 = jump to the matched pose
+    max_angular_speed: 0.6      # [rad/s] skip while turning fast
+    cov_xy: 0.0025              # [m^2] uncertainty sent to AMCL with the correction
+    cov_yaw: 0.003              # [rad^2]

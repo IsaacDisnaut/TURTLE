@@ -34,6 +34,7 @@ setup(
         'console_scripts': [
             'obstacle_spawner = turtlebot3_reactive_sim.obstacle_spawner:main',
             'make_corridor_map = turtlebot3_reactive_sim.corridor_map:main',
+            'map_to_world = turtlebot3_reactive_sim.map_to_world:main',
         ],
     },
 )

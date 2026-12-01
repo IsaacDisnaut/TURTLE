@@ -7,7 +7,8 @@ removed. No per-tick pose commands are needed.
 Ways to spawn (positions in the `map` frame, which equals the Gazebo world frame):
   1. RViz "Publish Point" tool  -> /clicked_point (PointStamped)
        direction from `direction_mode`:
-         cross        : move across the corridor (toward and past y = 0)   [default]
+         cross        : move perpendicular to the robot's heading, across its path
+                        (falls back to crossing y = 0 if the robot pose is unknown) [default]
          toward_robot : move toward the robot's current position
   2. /spawn_obstacle (PoseStamped): position + yaw = start point and heading
        ros2 topic pub --once /spawn_obstacle geometry_msgs/msg/PoseStamped \
@@ -59,8 +60,19 @@ def yaw_from_quat(q):
 
 
 def cross_heading(y, centre_y=0.0):
-    """Heading that crosses the corridor centreline from the given side."""
+    """Fallback: heading that crosses the line y = centre_y from the given side."""
     return -math.pi / 2 if y > centre_y else math.pi / 2
+
+
+def cross_path_heading(px, py, rx, ry, ryaw):
+    """Heading perpendicular to the robot's direction of travel, toward its path.
+
+    The robot's path is approximated by the line through (rx, ry) along ryaw. A point on
+    the robot's left moves to the right (ryaw - 90 deg) and vice versa, so the obstacle
+    crosses in front of / beside the robot whatever the map shape.
+    """
+    side = math.cos(ryaw) * (py - ry) - math.sin(ryaw) * (px - rx)   # > 0: left of robot
+    return ryaw - math.pi / 2 if side > 0 else ryaw + math.pi / 2
 
 
 def obstacle_sdf(name, shape, radius, size_x, size_y, height, speed):
@@ -148,15 +160,15 @@ class ObstacleSpawner(Node):
         if res is None:
             return
         x, y, _ = res
-        if self.direction_mode == 'toward_robot':
-            robot = self.robot_pose()
-            if robot is None:
-                self.get_logger().warn('Robot pose unknown, falling back to "cross"')
-                heading = cross_heading(y, self.corridor_centre_y)
-            else:
-                heading = math.atan2(robot[1] - y, robot[0] - x)
-        else:
+        robot = self.robot_pose()
+        if robot is None:
+            self.get_logger().warn('Robot pose unknown (TF map->base), crossing y = '
+                                   f'{self.corridor_centre_y} instead')
             heading = cross_heading(y, self.corridor_centre_y)
+        elif self.direction_mode == 'toward_robot':
+            heading = math.atan2(robot[1] - y, robot[0] - x)
+        else:
+            heading = cross_path_heading(x, y, *robot)
         self.spawn(x, y, heading)
 
     def pose_cb(self, msg):

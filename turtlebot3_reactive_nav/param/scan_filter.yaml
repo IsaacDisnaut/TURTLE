@@ -1,0 +1,18 @@
+# Lidar noise filter (turtlebot3_reactive_nav/scan_filter_node): /scan -> /scan_filtered
+# The Nav2 costmaps use /scan_filtered; collision_monitor and AMCL keep the raw /scan.
+scan_filter:
+  ros__parameters:
+    input_topic: scan
+    output_topic: scan_filtered
+    min_range: 0.12            # [m] readings closer than this (incl. 0 = no return) are dropped
+    max_range: 3.5             # [m]
+    # speckle filter: drop returns that have no neighbouring return close to them
+    speckle_window: 3          # beams either side (and in the previous scan) to look for support;
+                               # 3: small obstacles ahead flicker between beams 3 apart (LDS dead zone)
+    neighbor_distance: 0.10    # [m] higher = keeps more (sparse far walls), lower = removes more
+    min_neighbors: 1           # 2 = stricter (also drops 2-beam blips)
+    # temporal filter: keep a return only if the same beam saw it in min_hits of the last
+    # window scans. 1 = off. 3/2 removes flicker but lags ~0.4 s and smears while turning.
+    temporal_window: 1
+    temporal_min_hits: 2
+    temporal_tolerance: 0.05   # [m]

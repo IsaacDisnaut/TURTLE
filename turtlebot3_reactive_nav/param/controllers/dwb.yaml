@@ -10,22 +10,23 @@ controller_server:
       publish_trajectories: true
       min_vel_x: 0.0
       min_vel_y: 0.0
-      max_vel_x: 0.22
+      max_vel_x: 0.08               # max linear speed [m/s]
       max_vel_y: 0.0
       max_vel_theta: 1.5
       min_speed_xy: 0.0
-      max_speed_xy: 0.22
+      max_speed_xy: 0.08
       min_speed_theta: 0.0
-      acc_lim_x: 2.5
+      acc_lim_x: 0.5                # small dynamic window per cycle -> DWB cannot jump between speeds
       acc_lim_y: 0.0
-      acc_lim_theta: 3.2
-      decel_lim_x: -2.5
+      acc_lim_theta: 2.0
+      decel_lim_x: -0.5
       decel_lim_y: 0.0
-      decel_lim_theta: -3.2
+      decel_lim_theta: -2.0
       vx_samples: 20
       vy_samples: 0
       vtheta_samples: 40
-      sim_time: 1.5
+      sim_time: 4.0                 # [s] 0.32 m at 0.08 m/s. 2.0 (0.16 m) was too short: moving forward barely
+                                    # improved GoalDist, so near obstacles DWB preferred v~0 and stalled
       linear_granularity: 0.05
       angular_granularity: 0.025
       transform_tolerance: 0.2
@@ -38,10 +39,10 @@ controller_server:
       BaseObstacle.scale: 0.05
       BaseObstacle.sum_scores: false
       ObstacleFootprint.scale: 0.05
-      PathAlign.scale: 32.0
-      PathAlign.forward_point_distance: 0.1
-      GoalAlign.scale: 24.0
-      GoalAlign.forward_point_distance: 0.1
+      PathAlign.scale: 32.0         # Nav2 defaults (32/24): path tracking still dominates, but progress
+      PathAlign.forward_point_distance: 0.2
+      GoalAlign.scale: 24.0         # toward the goal is rewarded enough that the robot keeps moving
+      GoalAlign.forward_point_distance: 0.2
       PathDist.scale: 32.0
       GoalDist.scale: 24.0
       RotateToGoal.scale: 32.0

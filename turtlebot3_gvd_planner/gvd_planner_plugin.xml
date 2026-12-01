@@ -1,0 +1,5 @@
+<library path="turtlebot3_gvd_planner">
+  <class name="turtlebot3_gvd_planner::GVDPlanner" type="turtlebot3_gvd_planner::GVDPlanner" base_class_type="nav2_core::GlobalPlanner">
+    <description>Generalized Voronoi Diagram planner: maximum-clearance paths along the GVD of the global costmap.</description>
+  </class>
+</library>

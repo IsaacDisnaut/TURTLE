@@ -5,7 +5,8 @@ import xml.etree.ElementTree as ET
 import pytest
 
 from turtlebot3_reactive_sim.corridor_map import FREE, OCCUPIED, UNKNOWN, make_grid, write_map
-from turtlebot3_reactive_sim.obstacle_spawner import cross_heading, obstacle_sdf
+from turtlebot3_reactive_sim.map_to_world import build_world, load_occupancy, merge_rectangles
+from turtlebot3_reactive_sim.obstacle_spawner import cross_heading, cross_path_heading, obstacle_sdf
 
 PKG_DIR = os.path.join(os.path.dirname(__file__), '..')
 
@@ -63,3 +64,49 @@ def test_world_walls_match_map():
     assert inner['north'][1] - inner['north'][3] / 2 == pytest.approx(1.0)
     assert inner['west'][0] + inner['west'][2] / 2 == pytest.approx(0.0)
     assert inner['east'][0] - inner['east'][2] / 2 == pytest.approx(10.0)
+
+
+L_WALL_MAP = os.path.join(PKG_DIR, '..', 'turtlebot3_reactive_nav', 'maps', 'l_wall_real.yaml')
+
+
+def test_merge_rectangles_covers_exactly():
+    occ = [[True, True, False, True],
+           [True, True, False, True],
+           [False, True, True, True]]
+    covered = [[0] * 4 for _ in range(3)]
+    for r, c, h, w in merge_rectangles(occ):
+        for rr in range(r, r + h):
+            for cc in range(c, c + w):
+                covered[rr][cc] += 1
+    assert covered == [[int(v) for v in row] for row in occ]     # every cell once, no overlap
+
+
+def test_l_wall_world_matches_map():
+    occ, res, ox, oy = load_occupancy(L_WALL_MAP)
+    n_occ = sum(map(sum, occ))
+    rects = merge_rectangles(occ)
+    assert sum(h * w for _, _, h, w in rects) == n_occ
+    assert len(rects) < n_occ / 3                                 # merging actually helps
+    root = ET.parse(os.path.join(PKG_DIR, 'worlds', 'l_wall_real.sdf')).getroot()
+    assert root.find('world').get('name') == 'l_wall_real'
+    walls = root.findall(".//model[@name='map_walls']/link/collision")
+    area = sum(float(c.find('geometry/box/size').text.split()[0])
+               * float(c.find('geometry/box/size').text.split()[1]) for c in walls)
+    assert area == pytest.approx(n_occ * res * res)
+
+
+def test_l_wall_world_is_up_to_date():
+    sdf, _, _ = build_world(L_WALL_MAP, 'l_wall_real')
+    shipped = open(os.path.join(PKG_DIR, 'worlds', 'l_wall_real.sdf')).read()
+    assert sdf == shipped, 'worlds/l_wall_real.sdf is stale; regenerate with map_to_world'
+
+
+@pytest.mark.parametrize('px,py,ryaw,expected', [
+    (2.0, 0.5, 0.0, -math.pi / 2),            # left of a robot facing +x -> move right (-y)
+    (2.0, -0.5, 0.0, math.pi / 2),            # right of it -> move left (+y)
+    (2.5, -2.0, -math.pi / 2, -math.pi),      # robot facing -y: +x is its left -> move -x
+])
+def test_cross_path_heading(px, py, ryaw, expected):
+    h = cross_path_heading(px, py, 2.0 if ryaw else 0.0, 0.0, ryaw)
+    assert math.cos(h) == pytest.approx(math.cos(expected), abs=1e-9)
+    assert math.sin(h) == pytest.approx(math.sin(expected), abs=1e-9)

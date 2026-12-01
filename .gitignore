@@ -73,3 +73,6 @@ __pycache__/
 
 # runtime output
 leg_plots/
+
+# Editor / IntelliSense cache (browse.vc.db is ~1.6 GB)
+.vscode/

@@ -1,0 +1,44 @@
+
+<!--
+  turtlebot3_reactive_nav: based on Nav2 Jazzy navigate_w_recovery_and_replanning_only_if_path_becomes_invalid.xml.
+  Replans every 2 s (RateController 0.5 Hz), always. The "only if invalid" check was dropped because
+  in Jazzy IsPathValid only fails when the path touches the inscribed zone: a path planned before the
+  lidar saw a new (unmapped) obstacle was kept while grazing it. Replanning picks up the inflation
+  around newly seen obstacles. Each NavFn path goes through the constrained smoother (cost-aware:
+  pushes the path away from obstacles, rounds off sharp turns) before the controller follows it.
+-->
+<root BTCPP_format="4" main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <RecoveryNode number_of_retries="6" name="NavigateRecovery">
+      <PipelineSequence>
+        <ControllerSelector selected_controller="{selected_controller}" default_controller="FollowPath" topic_name="controller_selector"/>
+        <PlannerSelector selected_planner="{selected_planner}" default_planner="GridBased" topic_name="planner_selector"/>
+        <RateController hz="0.5" name="RateControllerComputePathToPose">
+          <RecoveryNode number_of_retries="1" name="RecoveryComputePathToPose">
+            <Sequence name="PlanAndSmooth">
+              <ComputePathToPose goal="{goal}" path="{raw_path}" planner_id="{selected_planner}" error_code_id="{compute_path_error_code}"/>
+              <SmoothPath unsmoothed_path="{raw_path}" smoothed_path="{path}" smoother_id="constrained_smoother" max_smoothing_duration="1.0" check_for_collisions="false"/>
+            </Sequence>
+            <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap"/>
+          </RecoveryNode>
+        </RateController>
+        <RecoveryNode number_of_retries="1" name="RecoveryFollowPath">
+          <FollowPath path="{path}" controller_id="{selected_controller}" error_code_id="{follow_path_error_code}"/>
+          <ClearEntireCostmap name="ClearLocalCostmap-Context" service_name="local_costmap/clear_entirely_local_costmap"/>
+        </RecoveryNode>
+      </PipelineSequence>
+      <ReactiveFallback name="FallbackRecoveries">
+        <GoalUpdated/>
+        <RoundRobin name="RecoveryActions">
+          <Sequence name="ClearingActions">
+            <ClearEntireCostmap name="ClearLocalCostmap-Subtree" service_name="local_costmap/clear_entirely_local_costmap"/>
+            <ClearEntireCostmap name="ClearGlobalCostmap-Subtree" service_name="global_costmap/clear_entirely_global_costmap"/>
+          </Sequence>
+          <Spin name="SpinRecovery" spin_dist="1.57"/>
+          <Wait name="WaitRecovery" wait_duration="5.0"/>
+          <BackUp name="BackUpRecovery" backup_dist="0.30" backup_speed="0.15"/>
+        </RoundRobin>
+      </ReactiveFallback>
+    </RecoveryNode>
+  </BehaviorTree>
+</root>

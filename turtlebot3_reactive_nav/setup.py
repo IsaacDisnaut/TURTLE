@@ -16,6 +16,8 @@ setup(
         (os.path.join('share', package_name, 'param'), glob('param/*.yaml')),
         (os.path.join('share', package_name, 'param', 'controllers'),
          glob('param/controllers/*.yaml')),
+        (os.path.join('share', package_name, 'maps'), glob('maps/*')),
+        (os.path.join('share', package_name, 'behavior_trees'), glob('behavior_trees/*.xml')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -28,6 +30,8 @@ setup(
         'console_scripts': [
             'ekf_node = turtlebot3_reactive_nav.ekf_node:main',
             'velocity_pid_node = turtlebot3_reactive_nav.velocity_pid_node:main',
+            'scan_filter_node = turtlebot3_reactive_nav.scan_filter_node:main',
+            'scan_map_corrector_node = turtlebot3_reactive_nav.scan_map_corrector_node:main',
         ],
     },
 )

@@ -19,15 +19,15 @@ velocity_pid:
     d_filter_alpha: 0.3
 
     linear:
-      kp: 0.5
-      ki: 1.0
+      kp: 0.2           # low: wheel odom is noisy at 0.05-0.08 m/s, high gains turned that noise into jerks
+      ki: 0.5
       kd: 0.0
       kff: 1.0
       i_limit: 0.1      # max integral contribution [m/s]
-      out_limit: 0.22   # overwritten by model limits in the launch file
+      out_limit: 0.12   # [m/s] command cap; above the 0.08 max speed so PID can compensate
     angular:
-      kp: 0.5
-      ki: 1.0
+      kp: 0.2
+      ki: 0.5
       kd: 0.0
       kff: 1.0
       i_limit: 0.5      # [rad/s]

@@ -9,7 +9,7 @@
 
 amcl:
   ros__parameters:
-    alpha1: 0.2
+    alpha1: 0.3                       # rotation noise from rotation: room to correct gyro drift
     alpha2: 0.2
     alpha3: 0.2
     alpha4: 0.2
@@ -25,7 +25,7 @@ amcl:
     laser_max_range: 100.0
     laser_min_range: -1.0
     laser_model_type: "likelihood_field"
-    max_beams: 60
+    max_beams: 120                    # more beams = stronger scan-to-map correction
     max_particles: 2000
     min_particles: 500
     odom_frame_id: "odom"
@@ -36,14 +36,14 @@ amcl:
     resample_interval: 1
     robot_model_type: "nav2_amcl::DifferentialMotionModel"
     save_pose_rate: 0.5
-    sigma_hit: 0.2
+    sigma_hit: 0.1                    # [m] tighter fit to the 5 cm map
     tf_broadcast: true
     transform_tolerance: 1.0
-    update_min_a: 0.1
-    update_min_d: 0.1
-    z_hit: 0.5
+    update_min_a: 0.05                # [rad] update the filter more often
+    update_min_d: 0.05                # [m]
+    z_hit: 0.8                        # trust beams that hit the map ...
     z_max: 0.05
-    z_rand: 0.5
+    z_rand: 0.15                      # ... more than 'random' readings (was 0.5)
     z_short: 0.05
     scan_topic: scan
     set_initial_pose: false
@@ -55,7 +55,11 @@ bt_navigator:
     robot_base_frame: base_link
     odom_topic: /odom
     bt_loop_duration: 10
-    default_server_timeout: 20
+    default_server_timeout: 100       # [ms] Smac can be busy planning; 20 ms caused goal aborts
+    # Replan only when the current path becomes invalid (an obstacle lands on it) or the goal
+    # changes. The stock BT replans every second, which can flip the path left/right of an
+    # obstacle; this one keeps one stable path and avoids as soon as an obstacle blocks it.
+    default_nav_to_pose_bt_xml: "$(find-pkg-share turtlebot3_reactive_nav)/behavior_trees/navigate_replan_periodic_smooth.xml"  # replan + smooth every 2 s
     wait_for_service_timeout: 1000
     action_server_result_timeout: 900.0
     transform_tolerance: 0.5
@@ -85,8 +89,8 @@ controller_server:
     controller_plugins: ["FollowPath"]
     progress_checker:
       plugin: "nav2_controller::SimpleProgressChecker"
-      required_movement_radius: 0.25
-      movement_time_allowance: 10.0
+      required_movement_radius: 0.10   # must move 0.10 m within 30 s; a stall here aborts FollowPath ->
+      movement_time_allowance: 30.0    # recovery -> replan, which is what made the path flip sides
     general_goal_checker:
       stateful: true
       plugin: "nav2_controller::SimpleGoalChecker"
@@ -106,13 +110,16 @@ local_costmap:
       height: 3
       resolution: 0.05
       robot_radius: 0.105
+      footprint_padding: -0.015       # [m] shrinks the "would collide" zone around walls/obstacles from
+                                      # ~0.113 m (default padding +0.01) to ~0.09 m; burger half-width is 0.089 m.
+                                      # collision_monitor PolygonStop (0.125 m) is still the safety stop.
       plugins: ["obstacle_layer", "inflation_layer"]
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: true
         observation_sources: scan
         scan:
-          topic: /scan
+          topic: /scan_filtered           # lidar noise removed by scan_filter_node
           max_obstacle_height: 2.0
           clearing: true
           marking: true
@@ -123,18 +130,22 @@ local_costmap:
           obstacle_min_range: 0.0
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 4.0
-        inflation_radius: 0.45
+        cost_scaling_factor: 6.0
+        inflation_radius: 0.03            # [m] how far detected obstacles are grown (tuned on the real robot;
+                                          # smaller than robot radius 0.105 -> collision_monitor is the safety margin)
       always_send_full_costmap: true
 
 global_costmap:
   global_costmap:
     ros__parameters:
-      update_frequency: 1.0
+      update_frequency: 5.0           # see new obstacles early so the path is replanned early
       publish_frequency: 1.0
       global_frame: map
       robot_base_frame: base_link
       robot_radius: 0.105
+      footprint_padding: -0.015       # [m] shrinks the "would collide" zone around walls/obstacles from
+                                      # ~0.113 m (default padding +0.01) to ~0.09 m; burger half-width is 0.089 m.
+                                      # collision_monitor PolygonStop (0.125 m) is still the safety stop.
       resolution: 0.05
       track_unknown_space: true
       plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
@@ -146,7 +157,7 @@ global_costmap:
         enabled: true
         observation_sources: scan
         scan:
-          topic: /scan
+          topic: /scan_filtered           # lidar noise removed by scan_filter_node
           max_obstacle_height: 2.0
           clearing: true
           marking: true
@@ -157,8 +168,9 @@ global_costmap:
           obstacle_min_range: 0.0
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 4.0
-        inflation_radius: 0.45
+        cost_scaling_factor: 2.0          # soft "bigger obstacle": cost stays high (>170) out to 0.3 m but stays < 253,
+                                          # so the planner steers wide around it without treating it as a wall
+        inflation_radius: 0.25            # [m] how far each obstacle/wall pushes the path away
       always_send_full_costmap: true
 
 map_saver:
@@ -174,14 +186,56 @@ planner_server:
     costmap_update_timeout: 1.0
     planner_plugins: ["GridBased"]
     GridBased:
-      plugin: "nav2_navfn_planner::NavfnPlanner"
-      tolerance: 0.5
-      use_astar: false
-      allow_unknown: true
+      # GVD planner (turtlebot3_gvd_planner): plans along the Generalized Voronoi Diagram,
+      # the ridge equidistant from the two nearest obstacles -> maximum clearance from walls
+      # and from lidar-detected obstacles, and the path moves to the middle of the gap early.
+      # Lanes narrower than the robot (min_clearance) are not on the GVD.
+      # Fallback: plugin "nav2_navfn_planner::NavfnPlanner" with use_astar: false.
+      plugin: "turtlebot3_gvd_planner::GVDPlanner"
+      tolerance: 0.25                   # [m] goal snapped to a free cell within this if occupied
+      search: "best_first"              # best_first: greedy best-first ONLY along the GVD to the GVD
+                                        # point nearest the goal; if the GVD is broken -> A* fallback.
+                                        # "astar": A* over the grid with GVD-preferring costs.
+      clearance_bias: 1.0               # best-first priority = dist_to_goal - bias * clearance [cells]
+                                        # (higher = prefer wider GVD branches over shorter ones)
+      edge_penalty: 0.0                 # best-first: a GVD cell closer than preferred_clearance looks
+                                        # edge_penalty * (shortfall) further from the goal
+                                        # (higher = avoids squeezing past obstacles more strongly)
+      allow_unknown: false
+      unknown_is_obstacle: true         # unknown map cells count as obstacles for the GVD
+      min_clearance: -1.0               # [m] GVD lanes need this clearance; <0 = robot inscribed radius
+      preferred_clearance: 0.3          # [m] off-GVD cells closer than this are penalised
+      separation_factor: 1.0            # GVD test strictness (higher = fewer, cleaner GVD branches)
+      off_gvd_penalty: 6.0              # cost of a cell off the GVD vs on it (higher = stick to GVD)
+      clearance_weight: 2.0
+      inscribed_penalty: 50.0
+      publish_gvd: true                 # RViz: Map display on /planner_server/GridBased/gvd
 
 smoother_server:
   ros__parameters:
-    smoother_plugins: ["simple_smoother"]
+    smoother_plugins: ["simple_smoother", "constrained_smoother"]
+    constrained_smoother:
+      # Used by the BT on every new NavFn path. Optimises the path for smoothness (no sharp
+      # kinks) and distance from obstacles (w_cost, reads the global costmap inflation).
+      plugin: "nav2_constrained_smoother/ConstrainedSmoother"
+      reversing_enabled: false
+      path_downsampling_factor: 3
+      path_upsampling_factor: 1
+      keep_start_orientation: true
+      keep_goal_orientation: true
+      minimum_turning_radius: 0.3       # [m] soft limit: turns rounder than this are penalised (w_curve)
+      w_curve: 30.0
+      w_dist: 0.0
+      w_smooth: 2000000.0               # high = no kinks
+      w_cost: 0.04                      # higher = path pushed further from obstacles/walls (0.025 was still close)
+      w_cost_cusp_multiplier: 3.0
+      cusp_zone_length: 2.5
+      optimizer:
+        max_iterations: 70
+        debug_optimizer: false
+        gradient_tol: 5.0e3
+        fn_tol: 1.0e-15
+        param_tol: 1.0e-20
     simple_smoother:
       plugin: "nav2_smoother::SimpleSmoother"
       tolerance: 1.0e-10
@@ -253,10 +307,10 @@ velocity_smoother:
     stamp_smoothed_velocity_with_smoothing_time: false
     scale_velocities: false
     feedback: "OPEN_LOOP"
-    max_velocity: [0.22, 0.0, 1.5]
-    min_velocity: [-0.22, 0.0, -1.5]
-    max_accel: [2.5, 0.0, 3.2]
-    max_decel: [-2.5, 0.0, -3.2]
+    max_velocity: [0.08, 0.0, 1.5]    # [vx m/s, vy, wz rad/s]; vx = max linear speed
+    min_velocity: [-0.08, 0.0, -1.5]
+    max_accel: [0.5, 0.0, 2.0]        # gentle ramps = no jerky speed jumps (0 -> 0.08 m/s in 0.16 s)
+    max_decel: [-0.5, 0.0, -2.0]      # collision_monitor stop still bypasses this
     odom_topic: "odom"
     odom_duration: 0.1
     deadband_velocity: [0.0, 0.0, 0.0]
@@ -278,10 +332,12 @@ collision_monitor:
     stop_pub_timeout: 2.0
     enable_stamped_cmd_vel: true
     use_realtime_priority: false
-    polygons: ["PolygonStop", "PolygonSlow", "FootprintApproach"]
+    # PolygonSlow is defined below but not used, so the robot keeps its speed near obstacles
+    polygons: ["PolygonStop", "FootprintApproach"]
     PolygonStop:
       type: "circle"
-      radius: 0.15
+      radius: 0.125         # [m] robot radius 0.105 + 2 cm; at 0.08 m/s stopping distance is ~1 mm.
+                            # Larger values deadlock the robot when it passes obstacles in narrow gaps.
       action_type: "stop"
       min_points: 4
       visualize: true
