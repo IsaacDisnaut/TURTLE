@@ -15,6 +15,7 @@ Examples:
   ros2 launch turtlebot3_reactive_nav reactive_navigation.launch.py controller:=mppi
   ros2 launch turtlebot3_reactive_nav reactive_navigation.launch.py controller:=dwb \
       ekf:=robot_localization use_pid:=false map:=$HOME/map.yaml
+  ros2 launch turtlebot3_reactive_nav reactive_navigation.launch.py perception:=true  # + YOLO on /camera/image_raw
 """
 
 import os
@@ -29,7 +30,8 @@ from launch_ros.actions import Node
 
 from turtlebot3_reactive_nav.param_utils import (CONTROLLERS, EKF_TYPES, MODEL_LIMITS,
                                                  build_nav2_params, deep_merge, odom_topic_for,
-                                                 write_temp_yaml)
+                                                 semantic_mask_overlay, write_temp_yaml,
+                                                 add_perception_displays, drive_through_overlay)
 
 PKG = 'turtlebot3_reactive_nav'
 
@@ -43,7 +45,8 @@ def setup(context):
     cfg = {name: LaunchConfiguration(name).perform(context) for name in (
         'controller', 'ekf', 'use_pid', 'model', 'map', 'use_sim_time', 'autostart',
         'rviz', 'slam', 'use_composition', 'params_file', 'initial_pose', 'rviz_config',
-        'ekf_publish_tf')}
+        'ekf_publish_tf', 'perception', 'image_topic', 'semantic_map_file',
+        'pass_through_classes')}
 
     controller = cfg['controller'].lower()
     ekf_type = cfg['ekf'].lower()
@@ -72,6 +75,12 @@ def setup(context):
             data = deep_merge(data, {'amcl': {'ros__parameters': {
                 'set_initial_pose': True,
                 'initial_pose': {'x': x, 'y': y, 'z': 0.0, 'yaw': yaw}}}})
+        if as_bool(cfg['perception']):
+            # semantic objects (bottle, chair, person, ...) as keep-out zones in both costmaps
+            data = deep_merge(data, semantic_mask_overlay())
+            if cfg['pass_through_classes'].strip():
+                # drive into e.g. people: Nav2 reads scans without them
+                data = deep_merge(data, drive_through_overlay())
         nav2_params = write_temp_yaml(data, f'tb3_nav2_{controller}_')
 
     actions = [
@@ -129,12 +138,30 @@ def setup(context):
                 'feedback_topic': odom_topic_for(ekf_type),
             }]))
 
+    # ------------------------------------------- camera + YOLO + LiDAR fusion
+    # Names the obstacle ahead (/obstacle_ahead) and slows Nav2 near people (/speed_limit)
+    if as_bool(cfg['perception']):
+        actions.append(IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(pkg_dir, 'launch', 'perception.launch.py')),
+            launch_arguments={'image_topic': cfg['image_topic'],
+                              'use_sim_time': cfg['use_sim_time'],
+                              'semantic_map_file': cfg['semantic_map_file'],
+                              'pass_through_classes': cfg['pass_through_classes'],
+                              'robot_radius': str(MODEL_LIMITS[model]['robot_radius']),
+                              # real robot publishes base_link -> camera_link; Gazebo does not
+                              'camera_tf': 'true' if use_sim_time else 'false'}.items()))
+
     # ---------------------------------------------------------------- RViz
     if as_bool(cfg['rviz']):
+        rviz_config = cfg['rviz_config'] or os.path.join(
+            get_package_share_directory('turtlebot3_navigation2'), 'rviz', 'tb3_navigation2.rviz')
+        if as_bool(cfg['perception']):
+            # + labelled obstacles, semantic map, keep-out mask and the YOLO image
+            rviz_config = write_temp_yaml(add_perception_displays(rviz_config), 'tb3_rviz_',
+                                          '.rviz')
         actions.append(Node(
             package='rviz2', executable='rviz2', name='rviz2', output='screen',
-            arguments=['-d', cfg['rviz_config'] or os.path.join(
-                get_package_share_directory('turtlebot3_navigation2'), 'rviz', 'tb3_navigation2.rviz')],
+            arguments=['-d', rviz_config],
             parameters=[{'use_sim_time': use_sim_time}]))
 
     return actions
@@ -176,5 +203,17 @@ def generate_launch_description():
         DeclareLaunchArgument('params_file', default_value='',
                               description='Use this Nav2 params file as-is instead of the '
                                           'generated one (controller/model args ignored)'),
+        DeclareLaunchArgument('perception', default_value='false',
+                              description='Camera + YOLO + LiDAR fusion: name the obstacle ahead '
+                                          '(perception.launch.py)'),
+        DeclareLaunchArgument('pass_through_classes', default_value='person',
+                              description='perception: comma-separated YOLO classes the robot '
+                                          'drives into instead of avoiding; everything else is '
+                                          'avoided ("" = avoid all)'),
+        DeclareLaunchArgument('semantic_map_file', default_value='',
+                              description='perception: JSON file to keep the semantic object '
+                                          'map between runs ("" = in memory only)'),
+        DeclareLaunchArgument('image_topic', default_value='/camera/image_raw',
+                              description='perception: camera image topic from the robot'),
         OpaqueFunction(function=setup),
     ])

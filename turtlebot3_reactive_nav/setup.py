@@ -18,6 +18,7 @@ setup(
          glob('param/controllers/*.yaml')),
         (os.path.join('share', package_name, 'maps'), glob('maps/*')),
         (os.path.join('share', package_name, 'behavior_trees'), glob('behavior_trees/*.xml')),
+        (os.path.join('share', package_name, 'rviz'), glob('rviz/*.rviz')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -32,6 +33,8 @@ setup(
             'velocity_pid_node = turtlebot3_reactive_nav.velocity_pid_node:main',
             'scan_filter_node = turtlebot3_reactive_nav.scan_filter_node:main',
             'scan_map_corrector_node = turtlebot3_reactive_nav.scan_map_corrector_node:main',
+            'obstacle_identifier_node = turtlebot3_reactive_nav.obstacle_identifier_node:main',
+            'semantic_map_node = turtlebot3_reactive_nav.semantic_map_node:main',
         ],
     },
 )

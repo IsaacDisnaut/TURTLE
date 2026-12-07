@@ -1,0 +1,49 @@
+# LiDAR + YOLO fusion (turtlebot3_reactive_nav/obstacle_identifier_node)
+# Tells what the obstacle in the robot's path is: /obstacle_ahead (JSON), /obstacles/markers
+obstacle_identifier:
+  ros__parameters:
+    scan_topic: scan
+    detections_topic: detections          # object_detection_tracking/object_detector
+    camera_info_topic: camera/camera_info
+    base_frame: base_footprint
+    camera_frame: camera_link             # x forward, y left
+    hfov_deg: 62.2                        # fallback until CameraInfo arrives (Pi Camera v2)
+    image_width: 320
+    max_range: 3.5                        # [m]
+    cluster_gap: 0.15                     # [m] LiDAR points further apart = different objects
+    min_cluster_points: 3
+    min_coverage: 0.5                     # a YOLO box must cover >= 50% of the cluster's image span
+    wall_min_extent: 0.8                  # [m] unlabelled cluster longer than this -> "wall"
+    max_detection_age: 0.7                # [s] YOLO result older than the scan by more -> ignored
+    label_hold_time: 1.5                  # [s] keep a label when YOLO misses a few frames
+    track_match_radius: 0.35              # [m]
+    same_object_depth: 0.4                # [m] clusters in one YOLO box within this depth = one
+                                          # object (a person's two legs)
+    sticky_classes: [person]              # keep the label while the LiDAR tracks the cluster:
+                                          # close up YOLO only sees legs and loses the person
+    sticky_max_time: 60.0                 # [s] at most this long without a camera sighting
+    inherit_radius: 0.5                   # [m] a new cluster this close to a person track
+                                          # inherits "person" (legs split and merge)
+    inherit_max_extent: 0.3               # [m] only small clusters inherit (a leg, not a chair/wall)
+    sticky_max_extent: 0.6                # [m] remembered "person" only on clusters this wide
+    memory_frame: odom                    # match tracks in odom: turning does not break them
+    path_half_width: 0.25                 # [m] robot radius + margin
+    path_length: 1.5                      # [m] "ahead" = within this distance in the path
+    min_score: 0.0
+    # Navigation fusion: slow Nav2's controller (nav2_msgs/SpeedLimit on /speed_limit)
+    # while one of these classes is in the path
+    enable_speed_limit: true
+    slow_classes: [person, dog, cat, bicycle]
+    slow_distance: 1.5                    # [m]
+    slow_percent: 40.0                    # [% of max speed]
+    speed_limit_topic: speed_limit
+    # Drive-through classes (set by perception.launch.py pass_through_classes:=person):
+    # their beams are removed from copies of the scans that Nav2 reads, so the robot does
+    # not avoid them. Only camera-labelled clusters up to pass_through_max_extent.
+    pass_through_classes: ['']
+    pass_through_max_extent: 0.5          # [m] person = legs at LiDAR height, up to ~0.4 m
+    pass_through_radius: 0.08             # [m]
+    pass_through_max_age: 0.5             # [s]
+    semantic_scan_inputs: [scan_filtered, scan]
+    semantic_scan_outputs: [scan_filtered_semantic, scan_semantic]
+    clear_range: 2.9                      # [m] obstacle_max_range (2.5) < this < raytrace_max_range (3.0)

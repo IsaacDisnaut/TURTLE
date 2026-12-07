@@ -220,3 +220,35 @@ def test_scan_matcher_keeps_correct_pose():
     bx, by, byaw, best, cur = match(field, a, r, *true)
     assert best - cur < 0.05                         # nothing to gain -> corrector stays quiet
     assert math.hypot(bx - true[0], by - true[1]) < 0.03
+
+
+def test_semantic_mask_overlay_adds_keepout_to_both_costmaps():
+    from turtlebot3_reactive_nav.param_utils import deep_merge, semantic_mask_overlay
+    params = build_nav2_params(
+        os.path.join(PKG_DIR, 'param', 'nav2_base.yaml'),
+        os.path.join(PKG_DIR, 'param', 'controllers', 'mppi.yaml'),
+        'burger', 'mppi', 'custom', True)
+    merged = deep_merge(params, semantic_mask_overlay())
+    for name in ('local_costmap', 'global_costmap'):
+        p = merged[name][name]['ros__parameters']
+        assert p['filters'] == ['semantic_keepout']
+        assert p['semantic_keepout']['plugin'] == 'nav2_costmap_2d::KeepoutFilter'
+        assert p['semantic_keepout']['filter_info_topic'] == '/semantic_map/filter_info'
+        # the normal layers are untouched
+        assert p['plugins'] == params[name][name]['ros__parameters']['plugins']
+
+
+def test_drive_through_overlay_switches_nav2_scans():
+    from turtlebot3_reactive_nav.param_utils import deep_merge, drive_through_overlay
+    params = build_nav2_params(
+        os.path.join(PKG_DIR, 'param', 'nav2_base.yaml'),
+        os.path.join(PKG_DIR, 'param', 'controllers', 'dwb.yaml'),
+        'burger', 'dwb', 'custom', True)
+    merged = deep_merge(params, drive_through_overlay())
+    for name in ('local_costmap', 'global_costmap'):
+        scan = merged[name][name]['ros__parameters']['obstacle_layer']['scan']
+        assert scan['topic'] == '/scan_filtered_semantic'
+        assert scan['marking'] and scan['clearing']           # rest of the source kept
+        assert scan['obstacle_max_range'] < 2.9 < scan['raytrace_max_range']   # clear_range
+    assert merged['collision_monitor']['ros__parameters']['scan']['topic'] == 'scan_semantic'
+    assert merged['amcl']['ros__parameters']['scan_topic'] == 'scan'          # AMCL untouched

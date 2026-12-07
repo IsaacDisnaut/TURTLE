@@ -76,3 +76,6 @@ leg_plots/
 
 # Editor / IntelliSense cache (browse.vc.db is ~1.6 GB)
 .vscode/
+
+# rosbag recordings (GBs)
+*.mcap

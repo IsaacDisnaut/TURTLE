@@ -39,7 +39,8 @@ def test_cross_heading(y, expected):
     assert cross_heading(y) == pytest.approx(expected)
 
 
-@pytest.mark.parametrize('shape,tag', [('cylinder', 'cylinder'), ('box', 'box')])
+@pytest.mark.parametrize('shape,tag', [('cylinder', 'cylinder'), ('box', 'box'),
+                                       ('person', 'cylinder')])
 def test_obstacle_sdf_is_valid(shape, tag):
     root = ET.fromstring(obstacle_sdf('obs_1', shape, 0.12, 0.25, 0.3, 0.5, 0.3))
     model = root.find('model')
@@ -110,3 +111,17 @@ def test_cross_path_heading(px, py, ryaw, expected):
     h = cross_path_heading(px, py, 2.0 if ryaw else 0.0, 0.0, ryaw)
     assert math.cos(h) == pytest.approx(math.cos(expected), abs=1e-9)
     assert math.sin(h) == pytest.approx(math.sin(expected), abs=1e-9)
+
+
+def test_person_obstacle_uses_fuel_mesh():
+    root = ET.fromstring(obstacle_sdf('p_1', 'person', 0.12, 0.25, 0.3, 0.5, 0.3))
+    uri = root.find('model/link/visual/geometry/mesh/uri').text
+    assert uri.startswith('https://fuel.gazebosim.org/') and uri.endswith('.dae')
+
+
+def test_burger_has_camera():
+    root = ET.parse(os.path.join(PKG_DIR, 'models', 'turtlebot3_burger', 'model.sdf')).getroot()
+    cam = root.find(".//sensor[@name='camera']")
+    assert cam is not None and cam.get('type') == 'camera'
+    assert cam.find('topic').text == 'camera/image_raw'
+    assert cam.find('gz_frame_id').text == 'camera_link'

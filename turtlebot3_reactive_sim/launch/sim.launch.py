@@ -4,6 +4,7 @@
   ros2 launch turtlebot3_reactive_sim sim.launch.py controller:=dwb
   ros2 launch turtlebot3_reactive_sim sim.launch.py world:=corridor
   ros2 launch turtlebot3_reactive_sim sim.launch.py auto_spawn_period:=6.0
+  ros2 launch turtlebot3_reactive_sim sim.launch.py perception:=true obstacle_shape:=person
 
 Worlds (world frame == Nav2 map frame in both):
   l_wall_real : generated from the real SLAM map turtlebot3_reactive_nav/maps/l_wall_real
@@ -14,6 +15,7 @@ Worlds (world frame == Nav2 map frame in both):
 Click points in RViz with "Publish Point" to throw moving obstacles in the robot's way.
 
 Bridged (gz <-> ROS): /clock /scan /imu /odom /joint_states, /cmd_vel (TwistStamped),
+/camera/image_raw /camera/camera_info,
 and the services /world/<world>/create and /world/<world>/remove used by the spawner.
 The DiffDrive TF is not bridged; the EKF publishes odom -> base_footprint.
 """
@@ -48,7 +50,7 @@ def setup(context):
     cfg = {k: LaunchConfiguration(k).perform(context) for k in (
         'world', 'gui', 'headless_rendering', 'nav', 'controller', 'ekf', 'use_pid', 'rviz',
         'x_pose', 'y_pose', 'yaw', 'auto_spawn_period', 'obstacle_speed',
-        'obstacle_distance', 'direction_mode', 'obstacle_shape')}
+        'obstacle_distance', 'direction_mode', 'obstacle_shape', 'perception')}
     world_name = cfg['world']
     if world_name not in WORLDS:
         raise RuntimeError(f'world must be one of {tuple(WORLDS)}, got "{world_name}"')
@@ -95,6 +97,8 @@ def setup(context):
                 '/odom@nav_msgs/msg/Odometry[gz.msgs.Odometry',
                 '/joint_states@sensor_msgs/msg/JointState[gz.msgs.Model',
                 '/cmd_vel@geometry_msgs/msg/TwistStamped]gz.msgs.Twist',
+                '/camera/image_raw@sensor_msgs/msg/Image[gz.msgs.Image',
+                '/camera/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo',
                 f'/world/{world_name}/create@ros_gz_interfaces/srv/SpawnEntity',
                 f'/world/{world_name}/remove@ros_gz_interfaces/srv/DeleteEntity',
             ]),
@@ -139,6 +143,8 @@ def setup(context):
                 'initial_pose': f'{x},{y},{yaw}',
                 # Gazebo's DiffDrive TF is not bridged, so the EKF must publish it.
                 'ekf_publish_tf': 'true',
+                # camera + YOLO + LiDAR fusion on the bridged /camera/image_raw
+                'perception': cfg['perception'],
             }.items())]))
 
     return actions
@@ -161,7 +167,9 @@ def generate_launch_description():
         ('obstacle_speed', '0.3', 'Obstacle speed [m/s]'),
         ('obstacle_distance', '1.0', 'Distance each obstacle travels before despawning [m]'),
         ('direction_mode', 'cross', 'Clicked obstacles: cross | toward_robot'),
-        ('obstacle_shape', 'cylinder', 'cylinder | box'),
+        ('obstacle_shape', 'cylinder',
+         'cylinder | box | person (Fuel mesh, YOLO can recognise it; needs internet once)'),
+        ('perception', 'false', 'Camera + YOLO + LiDAR fusion: name the obstacle ahead'),
     ]
     return LaunchDescription(
         [DeclareLaunchArgument(n, default_value=d, description=h) for n, d, h in args]

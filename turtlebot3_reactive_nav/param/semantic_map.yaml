@@ -1,0 +1,32 @@
+# Semantic object map (turtlebot3_reactive_nav/semantic_map_node)
+# Remembers what each obstacle was and where, in the map frame:
+#   /semantic_map/objects (JSON), /semantic_map/markers (RViz), /semantic_map/detections
+semantic_map:
+  ros__parameters:
+    input_topic: obstacles/labeled        # obstacle_identifier_node
+    scan_topic: scan
+    map_frame: map                        # 'odom' if there is no AMCL / SLAM
+    merge_radius: 0.35                    # [m] sightings closer than this = the same object
+    min_observations: 3                   # camera sightings before an object goes on the map
+    max_misses: 15                        # scans (~3 s at 5 Hz) that see through an object -> removed
+    see_through_margin: 0.3               # [m]
+    max_check_range: 3.0                  # [m]
+    dynamic_classes: [person, dog, cat, bicycle]   # moving: not remembered
+    dynamic_ttl: 2.0                      # [s]
+    tentative_ttl: 5.0                    # [s] unconfirmed objects are forgotten
+    position_alpha: 0.3
+    map_file: ''                          # e.g. ~/.ros/semantic_map.json: load at start, save
+                                          # every 30 s, on shutdown and on /semantic_map/save
+    publish_rate: 1.0                     # [Hz]
+    # Nav2 keep-out mask (KeepoutFilter "semantic_keepout" in both costmaps, added by
+    # reactive_navigation.launch.py when perception:=true)
+    enable_mask: true
+    mask_topic: /semantic_map/mask
+    filter_info_topic: /semantic_map/filter_info
+    mask_resolution: 0.05                 # [m]
+    robot_radius: 0.105                   # [m] set from the model by the launch file
+    mask_default_padding: 0.05            # [m] lethal zone = object radius + padding + robot radius
+    mask_class_padding: ['person:0.4', 'dog:0.3', 'cat:0.3', 'bicycle:0.3']
+    mask_falloff: 0.3                     # [m] cost gradient outside the lethal zone
+    mask_ignore_classes: ['']             # e.g. ['chair'] to never block chairs
+    occupancy_map_topic: /map             # mask has this map's origin/size (Jazzy KeepoutFilter needs it)

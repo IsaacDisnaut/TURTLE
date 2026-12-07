@@ -8,6 +8,7 @@
     odom    (gz.msgs.Odometry)-> /odom      twist used by the EKF
     imu     (gz.msgs.IMU)     -> /imu
     scan    (gz.msgs.LaserScan)-> /scan     frame base_scan, 360 beams, 0.16-8 m (LDS-02)
+    camera/image_raw, camera/camera_info -> /camera/...  320x240, 62.2 deg, frame camera_link
     joint_states              -> /joint_states
   The DiffDrive TF goes to a private gz topic and is NOT bridged: the EKF owns
   odom -> base_footprint, exactly like on the real robot.
@@ -95,6 +96,28 @@
           </range>
           <noise><type>gaussian</type><mean>0.0</mean><stddev>0.01</stddev></noise>
         </lidar>
+      </sensor>
+
+      <!-- Front camera for YOLO (sim.launch.py perception:=true). Same mounting as the
+           static TF base_link -> camera_link published by perception.launch.py. -->
+      <visual name="camera_visual">
+        <pose>0.04 0 0.11 0 0 0</pose>
+        <geometry><box><size>0.015 0.03 0.03</size></box></geometry>
+        <material><ambient>0.05 0.05 0.05 1</ambient><diffuse>0.05 0.05 0.05 1</diffuse></material>
+      </visual>
+      <sensor name="camera" type="camera">
+        <pose>0.04 0 0.11 0 0 0</pose>
+        <always_on>true</always_on>
+        <update_rate>10</update_rate>
+        <visualize>false</visualize>
+        <topic>camera/image_raw</topic>
+        <gz_frame_id>camera_link</gz_frame_id>
+        <camera>
+          <camera_info_topic>camera/camera_info</camera_info_topic>
+          <horizontal_fov>1.0856</horizontal_fov>  <!-- 62.2 deg, Raspberry Pi Camera v2 -->
+          <image><width>320</width><height>240</height><format>R8G8B8</format></image>
+          <clip><near>0.05</near><far>10.0</far></clip>
+        </camera>
       </sensor>
     </link>
 

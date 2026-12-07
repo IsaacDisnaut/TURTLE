@@ -75,7 +75,40 @@ def cross_path_heading(px, py, rx, ry, ryaw):
     return ryaw - math.pi / 2 if side > 0 else ryaw + math.pi / 2
 
 
+# Standing person mesh from Gazebo Fuel (CC-BY 4.0, OpenRobotics). Gazebo downloads it on
+# first use and caches it in ~/.gz/fuel. Origin at the feet; YOLO sees a 'person', the
+# LiDAR sees the legs. Collision is a simple cylinder.
+PERSON_MESH = ('https://fuel.gazebosim.org/1.0/OpenRobotics/models/Standing person'
+               '/tip/files/meshes/standing.dae')
+PERSON_SDF_TEMPLATE = """<?xml version="1.0"?>
+<sdf version="1.9">
+  <model name="{name}">
+    <link name="link">
+      <gravity>false</gravity>
+      <inertial>
+        <pose>0 0 0.9 0 0 0</pose>
+        <mass>5.0</mass>
+        <inertia><ixx>0.1</ixx><iyy>0.1</iyy><izz>0.1</izz></inertia>
+      </inertial>
+      <collision name="collision">
+        <pose>0 0 0.9 0 0 0</pose>
+        <geometry><cylinder><radius>0.2</radius><length>1.8</length></cylinder></geometry>
+      </collision>
+      <visual name="visual">
+        <pose>0 0 0.02 0.04 0 0</pose>
+        <geometry><mesh><uri>{mesh}</uri></mesh></geometry>
+      </visual>
+    </link>
+    <plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl">
+      <initial_linear>{speed} 0 0</initial_linear>
+    </plugin>
+  </model>
+</sdf>"""
+
+
 def obstacle_sdf(name, shape, radius, size_x, size_y, height, speed):
+    if shape == 'person':
+        return PERSON_SDF_TEMPLATE.format(name=name, mesh=PERSON_MESH, speed=speed)
     if shape == 'box':
         geometry = f'<box><size>{size_x} {size_y} {height}</size></box>'
     else:
@@ -93,7 +126,7 @@ class ObstacleSpawner(Node):
         self.robot_frame = p('robot_frame', 'base_footprint').value
         self.speed = p('speed', 0.3).value
         self.distance = p('distance', 1.0).value
-        self.shape = p('shape', 'cylinder').value          # cylinder | box
+        self.shape = p('shape', 'cylinder').value          # cylinder | box | person
         self.radius = p('radius', 0.12).value
         self.size_x = p('size_x', 0.25).value
         self.size_y = p('size_y', 0.25).value
@@ -213,7 +246,8 @@ class ObstacleSpawner(Node):
                               self.height, self.speed)
         ef.pose.position.x = float(x)
         ef.pose.position.y = float(y)
-        ef.pose.position.z = self.height / 2.0 + 0.01     # float just above the ground
+        # primitives: origin at the centre; person mesh: origin at the feet
+        ef.pose.position.z = 0.01 if self.shape == 'person' else self.height / 2.0 + 0.01
         ef.pose.orientation.z = math.sin(heading / 2.0)
         ef.pose.orientation.w = math.cos(heading / 2.0)
         ef.relative_to = 'world'
