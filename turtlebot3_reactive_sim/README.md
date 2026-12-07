@@ -70,7 +70,8 @@ ros2 topic pub --once /spawn_obstacle geometry_msgs/msg/PoseStamped \
 | `x_pose`, `y_pose`, `yaw` | ตามโลก | ตำแหน่งเริ่มของหุ่น (l_wall_real: 0, 0, 0 · corridor: 0.3, 0, 0) |
 | `obstacle_speed` | `0.3` | m/s |
 | `obstacle_distance` | `1.0` | ระยะที่วิ่งก่อน despawn (m) |
-| `obstacle_shape` | `cylinder` | `cylinder` (r 0.12 m) หรือ `box` |
+| `obstacle_shape` | `cylinder` | `cylinder` (r 0.12 m) `box` หรือ `person` (mesh คนจาก Gazebo Fuel ให้ YOLO จำได้) |
+| `perception` | `false` | `true` = กล้องบนหุ่น + YOLO + LiDAR fusion (`turtlebot3_reactive_nav/perception.launch.py`) |
 | `direction_mode` | `cross` | ทิศของสิ่งกีดขวางที่คลิก: `cross` หรือ `toward_robot` |
 | `auto_spawn_period` | `0.0` | > 0: spawn ข้างหน้าหุ่น 1.5 m สลับซ้าย/ขวา ทุก N วินาที |
 
