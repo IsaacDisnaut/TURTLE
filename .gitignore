@@ -41,7 +41,8 @@ bin/
 build/
 msg_gen/
 srv_gen/
-docs/
+docs/*
+!docs/assignment_fusion/
 lib/
 cmake_install.cmake
 Makefile
